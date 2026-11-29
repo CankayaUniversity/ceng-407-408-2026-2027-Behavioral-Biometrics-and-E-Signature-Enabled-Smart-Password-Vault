@@ -10,12 +10,16 @@ from sqlalchemy.orm import sessionmaker
 from apps.desktop.services.enrollment_worker import EnrollmentWorker
 from packages.device_protocol.fingerprint.models import FingerSlot
 from services.backend.app import main as backend
-from services.backend.app.api import devices, users
+from services.backend.app.api import devices, users, challenges, verification
 from services.backend.app.database.base import Base
 from services.backend.app.models import Device, User
 
+from dataclasses import asdict, replace
+from packages.device_protocol.protocol.challenge import AuthenticationChallenge
+
 
 INPUT = {"displayName": "Desktop Test", "deviceId": "desktop-test-device", "fingerSlot": "right_index"}
+
 
 
 @pytest.fixture
@@ -23,11 +27,16 @@ def enrollment_api(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'desktop-test.db'}")
     factory = sessionmaker(bind=engine)
     Base.metadata.create_all(engine)
+
     monkeypatch.setattr(backend, "engine", engine)
     monkeypatch.setattr(users, "SessionLocal", factory)
     monkeypatch.setattr(devices, "SessionLocal", factory)
+    monkeypatch.setattr(challenges, "SessionLocal", factory)
+    monkeypatch.setattr(verification, "SessionLocal", factory)
+
     with TestClient(backend.app) as client:
         yield client, factory
+
 
 
 def test_real_registration_simulated_enrollment_and_pairing(enrollment_api):
@@ -129,3 +138,218 @@ def test_device_rejection_does_not_pair(enrollment_api, monkeypatch):
     assert result["error"] == "DEVICE_REJECTED"
     assert result["retryable"]
     assert not result["snapshot"]["paired"]
+
+
+def test_login_preserves_paired_device_identity(enrollment_api):
+    client, factory = enrollment_api
+    worker = EnrollmentWorker(client)
+
+    assert worker.register(INPUT)["error"] is None
+
+    original_device = worker.device
+    original_key = worker.device.export_public_key()
+
+    assert worker.complete()["error"] is None
+
+    user_id = worker.registration["user_id"]
+    device_id = worker.device.device_id
+
+    challenge_result = client.post(
+        "/v1/auth/challenges",
+        json={
+            "user_id": user_id,
+            "device_id": device_id,
+            "purpose": "login",
+        },
+    )
+
+    assert challenge_result.status_code == 201
+
+    challenge_data = challenge_result.json()
+    challenge = AuthenticationChallenge(
+        **challenge_data["challenge"]
+    )
+
+    response = worker.sign_login_challenge(
+        challenge,
+        scan_success=True,
+    )
+
+    assert worker.device is original_device
+    assert worker.device.export_public_key() == original_key
+
+    verification_result = client.post(
+        "/v1/auth/verify",
+        json=asdict(response),
+    )
+
+    assert verification_result.status_code == 200
+
+    result = verification_result.json()
+
+    assert result["session"]["state"] == "TRUSTED"
+    assert result["session"]["session_id"] == challenge_data["session_id"]
+    assert result["session"]["user_id"] == user_id
+    assert result["access_token"]
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"user_id": "another-user"},
+        {"device_id": "another-device"},
+    ],
+)
+def test_login_rejects_wrong_context(enrollment_api, override):
+    client, _ = enrollment_api
+    worker = EnrollmentWorker(client)
+
+    assert worker.register(INPUT)["error"] is None
+    assert worker.complete()["error"] is None
+
+    challenge = AuthenticationChallenge.create(
+        request_id="test-request",
+        user_id=worker.registration["user_id"],
+        device_id=worker.device.device_id,
+    )
+
+    challenge = replace(challenge, **override)
+
+    with pytest.raises(
+        ValueError,
+        match="CHALLENGE_CONTEXT_MISMATCH",
+    ):
+        worker.sign_login_challenge(
+            challenge,
+            scan_success=True,
+        )
+
+
+def test_restarted_worker_requires_re_enrollment(enrollment_api):
+    client, _ = enrollment_api
+    worker = EnrollmentWorker(client)
+
+    assert worker.register(INPUT)["error"] is None
+    assert worker.complete()["error"] is None
+
+    challenge = AuthenticationChallenge.create(
+        request_id="restart-test",
+        user_id=worker.registration["user_id"],
+        device_id=worker.device.device_id,
+    )
+
+    restarted_worker = EnrollmentWorker(client)
+
+    assert restarted_worker.device is None
+
+    with pytest.raises(
+        ValueError,
+        match="RE_ENROLLMENT_REQUIRED",
+    ):
+        restarted_worker.sign_login_challenge(
+            challenge,
+            scan_success=True,
+        )
+
+    assert restarted_worker.device is None
+
+
+@pytest.mark.parametrize("scan_success, expected_status", [
+    (True, 200),
+    (False, 401),
+])
+def test_bridge_signed_login(
+    enrollment_api, scan_success, expected_status
+):
+    client, _ = enrollment_api
+    worker = EnrollmentWorker(client)
+
+    assert worker.register(INPUT)["error"] is None
+    assert worker.complete()["error"] is None
+
+    original_key = worker.device.export_public_key()
+
+    challenge_result = client.post(
+        "/v1/auth/challenges",
+        json={
+            "user_id": worker.registration["user_id"],
+            "device_id": worker.device.device_id,
+            "purpose": "login",
+        },
+    )
+
+    assert challenge_result.status_code == 201
+
+    result = worker.sign_login_request({
+        "challenge": challenge_result.json()["challenge"],
+        "scanSuccess": scan_success,
+    })
+
+    assert result["error"] is None
+    assert result["response"]["payload"]["verified"] is scan_success
+    assert worker.device.export_public_key() == original_key
+
+    verification = client.post(
+        "/v1/auth/verify",
+        json=result["response"],
+    )
+
+    assert verification.status_code == expected_status
+
+
+def test_bridge_rejects_login_after_restart(enrollment_api):
+    client, _ = enrollment_api
+    worker = EnrollmentWorker(client)
+
+    assert worker.register(INPUT)["error"] is None
+    assert worker.complete()["error"] is None
+
+    challenge = AuthenticationChallenge.create(
+        request_id="restart-test",
+        user_id=worker.registration["user_id"],
+        device_id=worker.device.device_id,
+    )
+
+    restarted_worker = EnrollmentWorker(client)
+
+    result = restarted_worker.sign_login_request({
+        "challenge": asdict(challenge),
+        "scanSuccess": True,
+    })
+
+    assert result["error"] == "RE_ENROLLMENT_REQUIRED"
+    assert "response" not in result
+    assert restarted_worker.device is None
+
+
+@pytest.mark.parametrize("field, value, expected_error", [
+    ("version", True, "INVALID_CHALLENGE"),
+    ("nonce", "", "INVALID_CHALLENGE"),
+    ("purpose", "reauthentication", "INVALID_CHALLENGE"),
+    ("expires_at", "invalid-date", "INVALID_CHALLENGE"),
+])
+def test_bridge_rejects_invalid_challenge(
+    enrollment_api, field, value, expected_error
+):
+    client, _ = enrollment_api
+    worker = EnrollmentWorker(client)
+
+    assert worker.register(INPUT)["error"] is None
+    assert worker.complete()["error"] is None
+
+    challenge = AuthenticationChallenge.create(
+        request_id="invalid-test",
+        user_id=worker.registration["user_id"],
+        device_id=worker.device.device_id,
+    )
+
+    challenge_data = asdict(challenge)
+    challenge_data[field] = value
+
+    result = worker.sign_login_request({
+        "challenge": challenge_data,
+        "scanSuccess": True,
+    })
+
+    assert result["error"] == expected_error
+    assert "response" not in result

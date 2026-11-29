@@ -189,3 +189,70 @@ authenticate a user or unlock a vault. See [AI-05 setup and limitations](../../d
 From `ui/app-ui-kit`, run `npm run test:behavior` for the real Python bridge
 and `npm run test:behavior:desktop` after building for the isolated Electron
 smoke test. No public datasets are needed for these tests.
+
+
+## Device Pairing Continuity (DEV-09)
+
+The desktop application reuses the same simulated fingerprint
+device instance throughout enrollment and login.
+
+### Device Identity Lifecycle
+
+- The Ed25519 key pair is generated during device registration.
+- The backend stores the paired public key.
+- The private key remains inside the Python enrollment worker.
+- Login uses the original device instance and signing key.
+- A new key pair is never silently generated for an existing
+  paired device during login.
+
+### Desktop Integration
+
+The Electron main process can request a signed login response
+through:
+
+`enrollment.signLoginChallenge(challenge, scanSuccess)`
+
+The worker validates the challenge version, purpose, expiration,
+user identity, and device identity before signing the simulated
+fingerprint verification result.
+
+The signed response must be submitted to the backend verification
+endpoint. A signed response alone does not establish an authorized
+session or unlock the vault.
+
+### Restart and Key Loss
+
+Device keys and fingerprint enrollment data are memory-only.
+
+Closing the application, reloading the renderer, cancelling
+enrollment, or terminating the Python worker results in the loss
+of the in-memory device identity.
+
+Login without the original device identity returns
+`RE_ENROLLMENT_REQUIRED`.
+
+An existing backend device record must not be overwritten with
+a newly generated public key. A new authorized enrollment and
+pairing flow is required. Recovery of the old device identity
+is not supported by the current implementation.
+
+### Security Limitations
+
+- Fingerprint verification is simulated.
+- No real biometric templates are collected.
+- Hardware-isolated key storage is not implemented.
+- Private keys are not persisted to disk.
+- Backend verification remains the authentication authority.
+- Reauthentication integration is outside DEV-09 scope.
+
+### Validation
+
+The DEV-09 implementation was validated using 58 selected Python
+tests and 3 JavaScript bridge tests.
+
+The tests cover device identity continuity, backend signature
+verification, invalid challenge rejection, and worker lifecycle
+behavior.
+
+Full graphical desktop login integration and restart notification
+remain subject to APP-03 integration and shared acceptance testing.
