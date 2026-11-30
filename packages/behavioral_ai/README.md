@@ -144,8 +144,9 @@ profiles, evaluation reports, or virtual environments. Use synthetic data in tes
 
 ## AI-05 integration
 
-The desktop now has an explicitly labeled synthetic timing playback panel under
-Security Status. Shared runtime enrollment/verification and a KeyRecs free-text
-adapter are available. Live authenticated monitoring awaits APP-03. See
+The desktop Security Status page supports consented scoped keyboard timing tied
+to a backend-authorized simulator session, with two-recording enrollment and live
+claimed-user verification. Explicitly labeled synthetic playback and a local
+KeyRecs free-text adapter are also available. See
 [setup, dataset findings, lifecycle and limits](../../docs/ai-05-realtime-verification.md)
 and the [versioned result contract](../../contracts/behavioral_verification.md).

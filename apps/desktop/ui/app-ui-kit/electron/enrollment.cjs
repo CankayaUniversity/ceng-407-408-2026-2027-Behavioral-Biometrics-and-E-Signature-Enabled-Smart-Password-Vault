@@ -6,7 +6,8 @@ const fs = require("node:fs")
 const repository = path.resolve(__dirname, "../../../../..")
 
 class EnrollmentBridge {
-  constructor() {
+  constructor(profileDirectory = null) {
+    this.profileDirectory = profileDirectory
     this.child = null
     this.pending = null
   }
@@ -26,7 +27,7 @@ class EnrollmentBridge {
           : "python3")
     const child = spawn(
       python,
-      ["-u", "-m", "apps.desktop.services.enrollment_worker"],
+      ["-u", "-m", "apps.desktop.services.enrollment_worker", ...(this.profileDirectory ? [this.profileDirectory] : [])],
       {
         cwd: repository,
         stdio: ["pipe", "pipe", "ignore"],
@@ -47,8 +48,7 @@ class EnrollmentBridge {
     })
     const failed = () => {
       if (this.child !== child) return
-      this.child = null
-      this.pending?.resolve({ error: "BRIDGE_UNAVAILABLE", retryable: false })
+      this.stop("BRIDGE_UNAVAILABLE")
     }
     child.on("error", failed)
     child.on("exit", failed)

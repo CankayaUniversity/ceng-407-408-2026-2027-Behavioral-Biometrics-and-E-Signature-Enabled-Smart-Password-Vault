@@ -63,6 +63,6 @@ export function BehaviorPage() {
       {result.verification && <p>Behavioral observation: {result.verification.reason}; distance {result.verification.distance?.toFixed(3)} (threshold {result.verification.threshold}). No access decision.</p>}
       {result.quality && <p>Transition coverage: {(result.quality.down_down_coverage * 100).toFixed(0)}% / {(result.quality.flight_coverage * 100).toFixed(0)}%</p>}
     </div>
-    <p className="text-sm text-muted-foreground">Pausing or leaving this page stops the worker and clears pending enrollment and input. Saved synthetic profiles remain until deleted. Live account integration awaits APP-03.</p>
+    <p className="text-sm text-muted-foreground">Pausing or leaving this page stops the worker and clears pending enrollment and input. Saved synthetic profiles remain until deleted. Live scoped-input verification is available in the separate panel above.</p>
   </section>
 }

@@ -1,114 +1,158 @@
-# AI-05 — local behavioral verification integration
+# AI-05 — real-time behavioral verification
 
-Implementation date: 2026-11-26. Branch: `feature/AI-05-realtime-verification`.
-Base: `767c2b4331bd091082b185dbd7f2865a85e1fe0d` from fetched `origin/main`.
-The Desktop repository was clean before its main branch was fast-forwarded.
-No pre-existing work was stashed, reset or overwritten. No push or merge of this
-feature branch has been performed.
+Updated: 2026-11-30. Branch: `feature/AI-05-realtime-verification`.
+Continuation base: `715c73a` (fetched main, including the original AI-05 PR #80,
+DEV-09 simulator continuity, VLT-04 and SEC-06). The original playback commit is
+`5984211`. The branch was clean before a fast-forward to this base. No existing
+work was discarded and no history was rewritten.
 
-## Scope and evidence
+## Delivered behavior
 
-Read the November 24 revision of `AGILE_SPRINT_PLAN(1).md` attached to the
-referenced chat (local preview file) and `/Users/dogukanogan/Downloads/PROJECT_BLUEPRINT.md`
-(v0.1, November 8). These documents are outside the repository; they were not
-copied over repository files or marked complete.
+The desktop **Security Status** page now supports consented **scoped keyboard
+input bound to a real backend-authorized simulator session**. The original
+synthetic playback is retained in a separate, collapsed demonstration panel.
+No global keyboard listener, OS input permission, other application, password
+field, mouse capture, risk aggregation or automatic vault lock is involved.
 
-AI-02 supplies the `timing-summary-v2` extractor: 100 samples, nonoverlapping
-windows, at least 70% transition coverage, 13 model features, 2,000 ms dwell/DD
-limits. AI-03 supplies `UserProfile` and `verify_window`, which compare against
-the claimed user's profile using RMS standardized distance. AI-04 supplies
-session-aware training, grouped splits, calibration and evaluation. Those
-components and their existing evaluation protocol remain in place.
+This completes the AI-05 integration path from the November 24 revision of
+`AGILE_SPRINT_PLAN(1).md`: enrollment/consent, model readiness, separate recording
+sessions, shared features/verifier, sanitized diagnostics, insufficient input,
+profile deletion and logout. Blueprint v0.1's trust boundary is retained:
+behavioral similarity never creates authority or unlocks a vault. The minimal
+signed-session connection needed by AI-05 is included; this is not a claim that
+all APP-03 screens, restart behavior or APP-04 vault integration are complete.
 
-The existing private Electron enrollment worker handles device enrollment.
-It does not implement APP-03 sign-in. Backend session authorization is present
-on main, but the desktop controller still navigates preview pages without a
-trusted authenticated session. AI-05 therefore provides an explicitly labeled
-**deterministic synthetic playback** UI and a separate local public-data CLI.
-It does not claim live account monitoring or completion of APP-03 integration.
-No global keyboard hooks, OS permissions or actual typed input are used here.
+## Architecture and private session binding
 
-## Runtime and lifecycle
+`LiveBehaviorSession` runs beside `EnrollmentWorker` in its existing private
+Python process, so it reuses the actual enrolled simulator instance and DEV-09's
+challenge signing. Sign-in issues a backend login challenge, signs it using the
+enrolled device and submits the signature to `/v1/auth/verify`. A failed scan,
+wrong device, expired challenge or missing enrollment never enables collection.
+The sign-in control explicitly labels the successful finger scan as simulated.
 
-`MonitoringService` binds a claimed user and source namespace, requires explicit
-consent on each start and accepts only `dwell_ms`, `down_down_ms`, `flight_ms`.
-Other fields (including keys or text), NaN/infinity, invalid samples and oversized
-batches are rejected. A bounded buffer holds at most one 100-sample window.
-Starting another recording, pausing or stopping clears the incomplete window.
-Session boundaries are not joined. Windows run through the shared extractor and
-existing claimed-user verifier; no classifier or second feature definition was added.
+The session's user ID, session ID, bearer token, simulator keys and profile path
+stay in Python for the live flow. Live commands do not accept or return those
+values. Existing enrollment snapshots still identify the registered user/device;
+those IDs never establish authorization. A profile is selected
+only by the user confirmed in the backend session. The renderer receives a
+sanitized authenticated state and behavioral observation. Every start, sample
+batch, save, pause, delete and status check revalidates the private session
+credential against `/v1/sessions/{id}`. Only `TRUSTED`, unexpired, unrevoked,
+matching-user responses are accepted. Network errors and restricted/revoked/
+expired sessions clear collection and pending enrollment. Idle heartbeat checks
+run approximately every five seconds, while input batches recheck immediately.
+The small interval between a server change and its observation is not a
+continuous security guarantee.
 
-Enrollment keeps only feature vectors in memory, at most 32 windows from 16
-sessions. It requires at least two distinct recording sessions. Finishing fits a
-profile and clears the enrollment vectors. Verification rejects every enrollment
-session ID. Source/feature mismatches and missing/corrupt profiles stay not ready.
-IDs are provenance, not proof of identity: a future live adapter must receive its
-claimed user and session from trusted APP-03 state, never renderer-supplied IDs.
+Electron validates the sender/frame/URL and allowlists commands and timing fields.
+The native live gate disables collection immediately on control actions, orders
+control requests behind any current response, drops stale generations and allows
+one bounded batch in flight. Python work and HTTP requests never run on the UI
+thread. The existing bridge has a 12-second timeout; HTTP requests time out after
+five seconds. A stopped worker cannot be silently replaced to restore device
+enrollment or authenticated state.
 
-The UI's fixed synthetic user is isolated in Electron's
-`app.getPath("userData")/behavioral-demo-profiles`. The worker never receives a
-renderer-selected filesystem path, user ID, threshold, timing array or model.
-Its threshold of **3.0 is an explicit uncalibrated demo value**, not risk policy.
-The public-data CLI uses a temporary directory that is removed on exit.
-For programmatic use, allocate a separate store directory for each source.
+## Collection and enrollment lifecycle
 
-Profiles are JSON summaries (center, scale, model/feature versions, enrollment window
-count and recording provenance). Atomic writes use private temporary files;
-on POSIX these are mode 0600 and new directories are mode 0700. They are not
-encrypted at rest. No raw timing samples, typed text, passwords or key labels
-are persisted by the new runtime. Profiles are still biometric derivatives and
-must remain local. Python memory clearing drops references; it does not promise
-secure erasure or deletion of OS backups. Unknown pickle/joblib models are not loaded.
+The practice area measures `performance.now()` press/release timing. It reads
+physical key codes only to pair held keys, emits in press order (including
+rollover), and never reads event text, inserts text into the DOM or sends key
+identities across the bridge. The pending collector has fixed bounds, ignores
+repeat events, excludes shortcuts/composition and resets after long gaps or lost
+releases. Shift is unmeasured and does not interrupt ordinary uppercase typing.
+Tab/focus loss, window blur, hidden page, paste and composition pause collection.
+Incomplete samples/windows are cleared so separate recordings cannot join.
 
-Pause, stop/logout, consent withdrawal, page exit, reload and window closure stop
-the worker. Incomplete enrollment is discarded; a finished saved profile survives
-until deletion. Deletion cancels pending work, awaits the old process closing,
-removes the selected profile and any interrupted atomic writes, and clears
-in-memory enrollment. Other users' profiles are preserved. Generation checks
-prevent late replies replacing current UI state. The bridge allows one request
-at a time and has a five-second timeout. Worker stderr/exception strings are not
-forwarded. Python work runs in a child process, outside the renderer and main
-process event loops.
+Explicit consent is required before each recording. Each click on **Start
+enrollment recording** obtains a fresh Python-generated recording ID and
+contributes one usable 100-sample window, then automatically pauses. At least
+two separate recording IDs are required before **Save profile** succeeds. These
+are deliberately separate in-app recording attempts, not a claim of independent
+days or independent authentication sessions. Formal evaluation should use
+separate sessions/days as described by AI-04. Live verification starts another
+recording ID and never reuses stored enrollment IDs.
 
-## Output and authority
+AI-02's exact `timing-summary-v2` extractor (100 nonoverlapping samples, at least
+70% transition coverage and 13 features) and AI-03's claimed-user verifier are
+reused. No alternative live feature definition or closed-set classifier was
+introduced. The explicit distance threshold is 3.0 for development and remains
+**uncalibrated**. Lower distance means closer to the profile, not a probability.
+Insufficient input, invalid samples, incompatible versions or missing profiles
+never emit identity acceptance. AI-04's calibration/evaluation tooling remains
+the path for proper threshold experiments; Sprint 4 risk policy is separate.
 
-See [the local result contract](../contracts/behavioral_verification.md).
-Outputs expose versions, source, readiness, sample/window counts, transition
-coverage and an optional distance comparison. Lower distance means closer to the
-profile; it is not a probability. Insufficient input never emits an acceptance.
-Scores are finite and raw samples, feature vectors and identities are excluded.
-An AI `accepted` observation never creates a trusted session or unlocks a vault.
-There is no backend risk-event call, risk aggregation, automatic lock, reauth or
-Sprint 4 policy in this change.
+Live summaries are saved under Electron's
+`app.getPath("userData")/behavioral-profiles`; synthetic summaries use the separate
+`behavioral-demo-profiles` directory. Only JSON center/scale, model/feature
+versions, window counts and recording provenance are stored. Raw timing samples
+and typed text are never persisted by the new runtime. Atomic files are private
+(mode 0600, new directory 0700 on POSIX); they are **not encrypted at rest**.
+Profile derivatives are biometric data and remain local. Python reference
+clearing does not guarantee memory erasure or deletion of backups.
 
-## Running the demonstration
+Pause clears partial input while retaining complete pending enrollment vectors.
+Consent withdrawal and leaving Security Status stop collection, clear pending
+enrollment and sign out. Logout clears local credentials before attempting
+backend revocation; failed revocation is reported as
+`stopped_revoke_unconfirmed`, with local collection still disabled. EOF/graceful
+worker termination also attempts logout; forced process termination cannot
+promise server revocation. Reload, enrollment cancellation and window close
+clear the native gate and stop the worker. Saved profiles remain until **Delete
+my behavioral profile** removes the selected user's summary and interrupted
+atomic writes, leaving other users' profiles untouched. Deletion also clears
+in-memory input/enrollment and model readiness.
 
-From `apps/desktop/ui/app-ui-kit`:
+DEV-09's simulated device is memory-only. After a full restart or enrollment
+worker cancellation it must be enrolled again; AI-05 does not persist private
+simulator keys or invent a remembered authenticated session. Profile summaries
+can be reloaded after sign-out/sign-in while the enrolled device instance still
+exists. Durable account/device recovery and full login-screen integration remain
+separate desktop work.
+
+## Manual verification
+
+Start the local backend from the repository root with an environment containing
+`requirements.txt` dependencies. Initialize a development database if needed:
+
+```sh
+python -m services.backend.app.database.init_db
+python -m uvicorn services.backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal, from `apps/desktop/ui/app-ui-kit`:
 
 ```sh
 npm run build --workspace=web
 npm run desktop:start
 ```
 
-Open **Security Status**, consent, record synthetic session 1 then session 2,
-then replay a genuine or impostor window (synthetic session 3). Pause discards
-unfinished enrollment. Stop/logout withdraws consent. Delete removes the saved
-demo profile even after a restart. Browser preview reports the desktop bridge
-unavailable rather than fabricating successful model results.
+Set `AEGIS_PYTHON` to the backend-capable Python executable if the repository's
+`.venv` lacks its dependencies. Then:
 
-For local KeyRecs inspection and bounded real-data playback, from repository root:
+1. Complete **Enrollment** using the local service, not the UI mock service.
+2. Open **Security Status** and select **Sign in with enrolled simulator**.
+3. Consent, start an enrollment recording and type normally in the practice area
+   until 100 valid presses complete. No text is displayed. Repeat for a second
+   recording, then **Save profile**.
+4. **Start live verification** and type at least another 100 valid presses.
+   A finite match/mismatch observation and coverage appear. Neither unlocks a vault.
+5. Move focus outside the area: capture pauses and partial input is discarded.
+   Delete the profile: readiness clears and live verification is disabled.
+6. Uncheck consent or sign out: collection stops and backend revocation is attempted.
+
+Synthetic playback remains available by expanding **Synthetic playback
+demonstration**. Public KeyRecs playback remains a separate CLI:
 
 ```sh
 .venv/bin/python -m packages.behavioral_ai.datasets /Users/dogukanogan/Desktop/dataset/free-text.csv
 ```
 
-The CLI inventories all free-text sessions, enrolls `p001` using the first usable
-window in each of its two source sessions, and plays at most three windows from
-`p002` against that claimed profile. The report explicitly labels this
-**impostor-only**; two sessions leave no separate genuine holdout after the
-chosen two-session enrollment requirement. No artificial session split or
-accuracy claim is made. This is a plumbing demonstration, not an evaluation
-protocol or calibrated benchmark. Use AI-04 for formal grouped experiments.
+It enrolls the first usable window in each of `p001`'s two original recordings and
+compares at most three windows from `p002`. This is explicitly impostor-only:
+there is no third independent genuine recording after the two-session enrollment
+rule. It uses a temporary profile directory and is a plumbing demonstration,
+not a performance benchmark or a source for live account profiles.
 
 ## Dataset inventory and compatibility
 
@@ -161,43 +205,32 @@ These observations do not establish FAR, FRR or generalization.
   for inspection. Cite Killourhy and Maxion, *Free vs. Transcribed Text for
   Keystroke-Dynamics Evaluations*, LASER 2012.
 
-## Validation and remaining work
+## Validation and scope limits
 
-- AI package tests include consent/permission denial, no profile, partial and
-  low-coverage windows, parity, mismatched features/sources/users, two-session
-  enrollment, blocked enrollment reuse, nonfinite features, bounded input,
-  reload, selected-user deletion and interrupted-write cleanup.
-- Real Python bridge tests exercise persisted lifecycle, genuine/impostor
-  playback, consent, cancellation, pause clearing enrollment and process failure.
-- Real Electron smoke test exercises disabled controls before consent, not-ready
-  verification, enrollment, both observations, consent withdrawal, deletion and
-  navigation teardown. Uses isolated app data; no backend or actual typing.
-- Existing backend/security/device tests and enrollment tests remain applicable.
-
-Observed checks on this branch:
+Checks on this continuation:
 
 | Check | Result |
 |---|---|
-| `.venv/bin/python -m pytest packages/behavioral_ai/tests -q` | 219 passed |
-| Review environment `python -m pytest tests -q` | 267 passed, 3 platform skips; one existing Starlette/httpx deprecation warning |
-| `npm run test:behavior` | 3 passed, actual Python child processes |
-| Existing `npm run test:enrollment` | 10 passed |
-| `npm run test:behavior:desktop` after web build | Passed, actual Electron and Python; screenshot inspected |
-| Web build and web ESLint | Passed |
-| `git diff --check` | Passed |
+| AI package tests in repository `.venv` | 219 passed |
+| Existing and new integration/security/backend tests in workspace `.review-venv` | 343 passed, 3 platform skips; existing Starlette/httpx deprecation warning |
+| Behavioral bridge/collector/controller tests | 8 passed |
+| DEV-09 device continuity tests | 3 passed |
+| Existing enrollment controller tests | 10 passed |
+| Real Electron + backend + signed simulator + scoped keyboard smoke | Passed; saved screenshot inspected |
+| Existing synthetic Electron playback smoke | Passed |
+| Build, typecheck, lint and diff checks | Passed locally; no remote CI claim |
 
-The repository `.venv` has AI/Qt test dependencies but lacks cryptography; the
-existing workspace `.review-venv` was used for backend/security/device tests.
-No dependency manifests were expanded just for that local environment difference.
-The new bridge tests are included in the UI CI job. Cross-platform CI has not
-been run remotely; the Electron smoke was run on this Mac.
+The seven new backend integration cases exercise signed login/failed scan,
+consent, profile readiness, private identity/credential binding, enrollment and
+verification, revoked/expired/restricted sessions, backend loss, pause, deletion,
+reload and backend logout. The frontend/native tests cover rollover pairing,
+repeat/lost events, long gaps, consent, focus interruption, bounded sending and
+stale results after logout. The new live tests run in the existing behavioral CI
+command. The isolated desktop smoke uses its own database and app data directory
+and never types into a real user's fields.
 
-APP-03 remains the live-account integration dependency. Future work must bind
-trusted user/session state, add consented scoped timing collection with focus/
-permission interruption handling, and connect real session logout/revocation
-before claiming continuous verification of a signed-in user. The generic runtime
-has a permission-denied state; this playback UI never requests OS input access.
-KeyRecs cannot supply a third genuine recording for the chosen enrollment rule.
-Aalto and CMU adapters, real multi-day enrollment and calibrated performance
-measurement remain separate work. AI-05 should not be marked fully complete
-until the authenticated desktop path has been validated.
+No FAR, FRR, EER or production-readiness result is established by automated typing
+or three public-data windows. Keyboard/language/day variation and multiple-human
+measurements remain evaluation tasks. Aalto/CMU adapters and full account restart
+flows remain out of scope. APP-04 vault integration and Sprint 4 risk decisions
+are not implemented here. Cross-platform remote CI must still validate the push.
