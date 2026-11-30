@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 from pathlib import Path
 
 import pytest
@@ -9,8 +10,9 @@ import pytest
 from contracts.vault_service import CredentialCreate, CredentialUpdate
 from packages.security.crypto.config import Argon2Config
 from packages.security.crypto.exceptions import DecryptionError
+from packages.security.crypto.kdf import derive_key
 from packages.security.vault.credential import CredentialFormatError
-from packages.security.vault.service import VaultLockedError, VaultService
+from packages.security.vault.service import VaultFormatError, VaultLockedError, VaultService
 from packages.security.vault.storage import JsonVaultStorage
 
 MASTER = "sec05-test-only-master-password"
@@ -97,19 +99,25 @@ def test_modified_record_fails_closed_after_reopen(tmp_path: Path, target: str) 
         reopened.list_credentials()
 
 
-def test_modified_envelope_cannot_unlock(tmp_path: Path) -> None:
+@pytest.mark.parametrize("field", ["wrapped_dek", "nonce"])
+def test_modified_envelope_cannot_unlock(tmp_path: Path, field: str) -> None:
     path = tmp_path / "vault.json"
     _service(path).create_vault(MASTER)
     stored = json.loads(path.read_text(encoding="utf-8"))
-    wrapped = bytearray(base64.b64decode(stored["key_envelope"]["wrapped_dek"]))
-    wrapped[-1] ^= 1
-    stored["key_envelope"]["wrapped_dek"] = base64.b64encode(wrapped).decode("ascii")
+    value = bytearray(base64.b64decode(stored["key_envelope"][field]))
+    value[-1] ^= 1
+    stored["key_envelope"][field] = base64.b64encode(value).decode("ascii")
     _rewrite(path, stored)
+    before = path.read_bytes()
 
     reopened = _service(path)
     with pytest.raises(DecryptionError):
         reopened.unlock_vault(MASTER)
     assert not reopened.is_unlocked
+    assert reopened._dek is None
+    with pytest.raises(VaultLockedError):
+        reopened.list_credentials()
+    assert path.read_bytes() == before
 
 
 def test_crud_persists_across_service_instances_without_plaintext(tmp_path: Path) -> None:
@@ -172,6 +180,7 @@ def test_integrity_failure_prevents_writes_and_preserves_disk(tmp_path: Path) ->
     service.create_vault(MASTER)
     service.unlock_vault(MASTER)
     service.add_credential(CredentialCreate("Email", "alice", SECRET))
+    valid = path.read_bytes()
 
     stored = json.loads(path.read_text(encoding="utf-8"))
     ciphertext = bytearray(base64.b64decode(stored["records"][0]["ciphertext"]))
@@ -184,5 +193,89 @@ def test_integrity_failure_prevents_writes_and_preserves_disk(tmp_path: Path) ->
         service.add_credential(CredentialCreate("Second", "other", "another-secret"))
     assert path.read_bytes() == before
     assert not service.is_unlocked
+    assert service._dek is None
+    path.write_bytes(valid)
     with pytest.raises(VaultLockedError):
         service.list_credentials()
+    service.unlock_vault(MASTER)
+    assert len(service.list_credentials()) == 1
+
+
+def test_repeated_lock_releases_dek_and_reunlock_recovers_same_key(tmp_path: Path) -> None:
+    path = tmp_path / "vault.json"
+    service = _service(path)
+    assert service._dek is None
+    service.create_vault(MASTER)
+    assert service._dek is None
+    service.unlock_vault(MASTER)
+    record_id = service.add_credential(CredentialCreate("Email", "alice", SECRET))
+    dek = service._dek
+    assert dek is not None
+    before = path.read_bytes()
+
+    for _ in range(2):
+        service.lock_vault()
+        assert service._dek is None
+        with pytest.raises(VaultLockedError):
+            service.get_credential(record_id)
+
+    service.unlock_vault(MASTER)
+    assert service._dek == dek, "Unlock must recover the persisted data key"
+    assert service.get_credential(record_id).password == SECRET
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("initial_state", ["locked", "unlocked", "reopened"])
+def test_failed_unlock_releases_dek_preserves_disk_and_redacts_errors(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, initial_state: str
+) -> None:
+    path = tmp_path / "vault.json"
+    service = _service(path)
+    with caplog.at_level(logging.DEBUG):
+        service.create_vault(MASTER)
+        service.unlock_vault(MASTER)
+        record_id = service.add_credential(CredentialCreate("Email", "alice", SECRET))
+        dek = service._dek
+        assert dek is not None
+        before = path.read_bytes()
+        stored = json.loads(before)
+        kdf = stored["kdf"]
+        kek = derive_key(
+            MASTER, base64.b64decode(kdf["salt"]), Argon2Config(**kdf["parameters"])
+        )
+        encoded_keys = tuple(
+            value for key in (dek, kek) for value in (key.hex(), base64.b64encode(key).decode())
+        )
+        if initial_state != "unlocked":
+            service.lock_vault()
+        if initial_state == "reopened":
+            service = _service(path)
+
+        with pytest.raises(DecryptionError) as failed:
+            service.unlock_vault(WRONG)
+        assert service._dek is None
+        with pytest.raises(VaultLockedError) as blocked:
+            service.get_credential(record_id)
+
+    assert path.read_bytes() == before
+    assert all(secret.encode() not in before for secret in (MASTER, SECRET, *encoded_keys))
+    output = "\n".join((caplog.text, str(failed.value), str(blocked.value)))
+    assert all(secret not in output for secret in (MASTER, WRONG, SECRET, *encoded_keys))
+
+
+def test_invalid_kdf_during_reunlock_discards_previous_dek(tmp_path: Path) -> None:
+    path = tmp_path / "vault.json"
+    service = _service(path)
+    service.create_vault(MASTER)
+    service.unlock_vault(MASTER)
+    stored = json.loads(path.read_bytes())
+    stored["kdf"]["parameters"]["time_cost"] = 0
+    _rewrite(path, stored)
+    before = path.read_bytes()
+
+    with pytest.raises(VaultFormatError):
+        service.unlock_vault(MASTER)
+    assert service._dek is None
+    with pytest.raises(VaultLockedError):
+        service.list_credentials()
+    assert path.read_bytes() == before

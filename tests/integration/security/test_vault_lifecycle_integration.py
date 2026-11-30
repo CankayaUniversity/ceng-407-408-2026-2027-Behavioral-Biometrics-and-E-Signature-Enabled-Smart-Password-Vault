@@ -63,6 +63,7 @@ def test_logout_revokes_credential_access_until_fresh_unlock(integration):
     allowed["value"] = False
     guarded.restrict_session()
     assert not backend.is_unlocked
+    assert backend._dek is None
     with pytest.raises(SessionNotAuthorized):
         guarded.get_credential(record_id)
     allowed["value"] = True
@@ -95,6 +96,7 @@ def test_shutdown_clears_access_but_not_encrypted_file(integration):
     before = path.read_bytes()
     guarded.shutdown()
     assert not backend.is_unlocked
+    assert backend._dek is None
     assert path.read_bytes() == before
     with pytest.raises(VaultLockedError):
         guarded.list_credentials()
