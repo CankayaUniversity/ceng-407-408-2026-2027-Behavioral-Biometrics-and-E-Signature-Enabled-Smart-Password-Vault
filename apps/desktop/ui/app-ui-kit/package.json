@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:enrollment": "node --experimental-strip-types --test tests/enrollment.test.mjs",
+    "test:device-pairing": "node --test tests/device-pairing.test.cjs",
     "test:desktop": "node tests/enrollment.smoke.mjs",
     "build": "turbo build",
     "dev": "turbo dev",

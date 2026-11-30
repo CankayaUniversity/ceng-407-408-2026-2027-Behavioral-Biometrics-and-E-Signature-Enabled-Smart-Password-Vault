@@ -15,6 +15,10 @@ from packages.device_protocol.fingerprint.models import FingerSlot
 from packages.device_protocol.simulator.enrollment_service import FingerprintEnrollmentService
 from packages.device_protocol.simulator.mock_device import MockFingerprintDevice
 
+from packages.device_protocol.protocol.challenge import AuthenticationChallenge
+from packages.device_protocol.protocol.response import AuthenticationResponse
+from dataclasses import asdict
+
 
 class EnrollmentWorker:
     def __init__(self, client):
@@ -122,6 +126,117 @@ class EnrollmentWorker:
         return self.result()
 
 
+    def sign_login_challenge(
+        self,
+        challenge: AuthenticationChallenge,
+        *,
+        scan_success: bool,
+    ) -> AuthenticationResponse:
+
+        if self.uncertain:
+            raise ValueError("OUTCOME_UNKNOWN")
+
+        if (
+            not self.paired
+            or not self.enrolled
+            or self.device is None
+            or self.registration is None
+            or self.slot is None
+        ):
+            raise ValueError("RE_ENROLLMENT_REQUIRED")
+
+        if (
+            challenge.user_id != self.registration["user_id"]
+            or challenge.device_id != self.device.device_id
+        ):
+            raise ValueError("CHALLENGE_CONTEXT_MISMATCH")
+
+        if challenge.version != 1 or challenge.purpose != "login":
+            raise ValueError("INVALID_CHALLENGE")
+
+        expiry = datetime.fromisoformat(
+            challenge.expires_at.replace("Z", "+00:00")
+        )
+
+        if expiry.tzinfo is None:
+            raise ValueError("INVALID_CHALLENGE")
+
+        if expiry <= datetime.now(timezone.utc):
+            raise ValueError("EXPIRED_CHALLENGE")
+
+        if type(scan_success) is not bool:
+            raise ValueError("VALIDATION_ERROR")
+
+        return self.device.respond_to_challenge(
+            challenge,
+            self.slot,
+            scan_success=scan_success,
+        )
+
+
+    def sign_login_request(self, data):
+        if not isinstance(data, dict):
+            return self.result("VALIDATION_ERROR")
+
+        challenge_data = data.get("challenge")
+
+        if not isinstance(challenge_data, dict):
+            return self.result("INVALID_CHALLENGE")
+
+        if type(challenge_data.get("version")) is not int:
+            return self.result("INVALID_CHALLENGE")
+
+        required_fields = (
+            "challenge_id",
+            "request_id",
+            "user_id",
+            "device_id",
+            "purpose",
+            "nonce",
+            "expires_at",
+        )
+
+        for field in required_fields:
+            value = challenge_data.get(field)
+
+            if not isinstance(value, str) or not value.strip():
+                return self.result("INVALID_CHALLENGE")
+
+        try:
+            challenge = AuthenticationChallenge(**challenge_data)
+        except (ValueError, TypeError):
+            return self.result("INVALID_CHALLENGE")
+
+        try:
+            response = self.sign_login_challenge(
+                challenge,
+                scan_success=data.get("scanSuccess"),
+            )
+        except ValueError as exc:
+            allowed_errors = {
+                "OUTCOME_UNKNOWN",
+                "RE_ENROLLMENT_REQUIRED",
+                "CHALLENGE_CONTEXT_MISMATCH",
+                "INVALID_CHALLENGE",
+                "EXPIRED_CHALLENGE",
+                "VALIDATION_ERROR",
+            }
+
+            code = str(exc)
+
+            if code not in allowed_errors:
+                code = "INVALID_CHALLENGE"
+
+            return self.result(code)
+
+        return {
+            **self.result(),
+            "response": asdict(response),
+        }
+
+
+
+
 def main():
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=8.0, trust_env=False, follow_redirects=False) as client:
         worker = EnrollmentWorker(client)
@@ -133,6 +248,10 @@ def main():
                     result = worker.register(request.get("data", {}))
                 elif command == "complete":
                     result = worker.complete()
+                elif command == "sign_login_challenge":
+                    result = worker.sign_login_request(
+                    request.get("data", {})
+                )
                 else:
                     result = worker.result("INVALID_COMMAND")
             except Exception:

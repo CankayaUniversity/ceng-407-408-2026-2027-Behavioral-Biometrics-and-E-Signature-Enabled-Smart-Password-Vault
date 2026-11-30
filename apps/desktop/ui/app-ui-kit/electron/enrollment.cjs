@@ -55,16 +55,26 @@ class EnrollmentBridge {
     child.stdin.on("error", failed)
   }
 
+
   call(command, data) {
     if (this.pending)
       return Promise.resolve({ error: "BUSY", retryable: false })
+
     if (command === "register") {
       if (this.child)
         return Promise.resolve({ error: "ALREADY_STARTED", retryable: false })
       this.start()
     }
+
     if (!this.child)
-      return Promise.resolve({ error: "BRIDGE_UNAVAILABLE", retryable: false })
+      return Promise.resolve({
+        error:
+          command === "sign_login_challenge"
+            ? "RE_ENROLLMENT_REQUIRED"
+            : "BRIDGE_UNAVAILABLE",
+        retryable: false,
+      })
+
     return new Promise((resolve) => {
       const timer = setTimeout(() => this.stop("OUTCOME_UNKNOWN"), 12000)
       this.pending = {
@@ -75,6 +85,14 @@ class EnrollmentBridge {
         },
       }
       this.child.stdin.write(JSON.stringify({ command, data }) + "\n")
+    })
+  }
+
+
+  signLoginChallenge(challenge, scanSuccess) {
+    return this.call("sign_login_challenge", {
+      challenge,
+      scanSuccess,
     })
   }
 
