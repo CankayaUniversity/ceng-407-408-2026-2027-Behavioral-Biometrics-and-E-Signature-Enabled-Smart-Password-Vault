@@ -4,8 +4,10 @@ MockTransport simulates the backend response contract. No real backend or
 Electron process is started here; desktop wiring must be tested separately.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event
 
 import httpx
 import pytest
@@ -13,6 +15,7 @@ import pytest
 from contracts.vault_service import CredentialCreate
 from packages.security.crypto.config import Argon2Config
 from packages.security.crypto.exceptions import DecryptionError
+from packages.security.vault import service as vault_service
 from packages.security.vault.lifecycle import AuthorizedVault, SessionNotAuthorized, VaultState
 from packages.security.vault.service import VaultLockedError, VaultService
 from packages.security.vault.session_authority import BackendSessionAuthority
@@ -160,3 +163,81 @@ def test_reauth_generation_change_requires_reunlock(integrated_vault):
         vault.list_credentials()
     vault.unlock_vault("test-only-master-password")
     assert vault.state == VaultState.UNLOCKED
+
+
+@pytest.mark.parametrize("scenario", ["unlock-logout", "read-logout", "read-reauth", "read-outage"])
+def test_inflight_crypto_rechecks_backend_before_return(integrated_vault, monkeypatch, scenario):
+    vault, backend, _, path, session, status, _ = integrated_vault
+    _create_and_unlock(vault)
+    record_id = vault.add_credential(CredentialCreate("Mail", "alice", "test-only-inflight-secret"))
+    before = path.read_bytes()
+    paused = Event()
+    resume = Event()
+    invalidated = Event()
+
+    def wait_for_session_change():
+        paused.set()
+        if not resume.wait(timeout=5):
+            raise TimeoutError("Session transition did not release the crypto operation")
+
+    if scenario == "unlock-logout":
+        vault.lock_vault()
+        derive = vault_service.derive_key
+
+        def derive_after_logout(*args, **kwargs):
+            wait_for_session_change()
+            return derive(*args, **kwargs)
+
+        monkeypatch.setattr(vault_service, "derive_key", derive_after_logout)
+
+        def operation():
+            vault.unlock_vault("test-only-master-password")
+    else:
+        decrypt = vault_service.decrypt_credential
+
+        def delay_decrypted_result(*args, **kwargs):
+            item = decrypt(*args, **kwargs)
+            wait_for_session_change()
+            return item
+
+        monkeypatch.setattr(vault_service, "decrypt_credential", delay_decrypted_result)
+
+        def operation():
+            return vault.get_credential(record_id)
+
+    invalidate = vault._invalidate_pending
+
+    def signal_invalidation():
+        invalidate()
+        invalidated.set()
+
+    monkeypatch.setattr(vault, "_invalidate_pending", signal_invalidation)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        pending = workers.submit(operation)
+        restriction = None
+        try:
+            assert paused.wait(timeout=5), "Vault operation did not reach the crypto checkpoint"
+            if scenario.endswith("-logout"):
+                session["state"] = "REVOKED"
+                restriction = workers.submit(vault.restrict_session)
+                assert invalidated.wait(timeout=5), "Logout did not invalidate the pending operation"
+                # Model restored trust before old work returns. The local revocation epoch
+                # must reject it even if the backend generation is unchanged.
+                session["state"] = "TRUSTED"
+            elif scenario == "read-reauth":
+                session["last_reauth_at"] = datetime.now(timezone.utc).isoformat()
+            else:
+                status["offline"] = True
+        finally:
+            resume.set()
+        with pytest.raises(SessionNotAuthorized):
+            pending.result(timeout=5)
+        if restriction is not None:
+            restriction.result(timeout=5)
+
+    assert backend._dek is None
+    assert path.read_bytes() == before
+    status["offline"] = False
+    with pytest.raises(VaultLockedError):
+        vault.get_credential(record_id)
