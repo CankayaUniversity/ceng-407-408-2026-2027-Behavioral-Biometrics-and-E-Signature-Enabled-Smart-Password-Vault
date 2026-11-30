@@ -93,10 +93,29 @@ function createWindow() {
       return live.call(command, payload);
     });
   }
+  const authCommands = ["begin", "complete", "status", "logout"];
+  for (const command of authCommands) {
+    ipcMain.handle(`auth:${command}`, (event, data) => {
+      if (!trusted(event)) throw new Error("Untrusted authentication request");
+      if (command === "complete" && (!data || typeof data.scanSuccess !== "boolean")) {
+        return { state: "FAILED", authenticated: false, reason: "INVALID_SCAN_REQUEST" };
+      }
+      return live.call(`auth-${command}`, command === "complete" ? { scanSuccess: data.scanSuccess } : undefined);
+    });
+  }
+  const contents = window.webContents;
+  live.onSessionLost = () => {
+    if (!contents.isDestroyed()) contents.send("auth:invalidated");
+  };
+  enrollment.onStopped = () => {
+    live.stop();
+    if (!contents.isDestroyed()) contents.send("auth:invalidated");
+  };
   window.on("closed", () => {
     live.stop();
     enrollment.stop();
     behavior.stop();
+    for (const command of authCommands) ipcMain.removeHandler(`auth:${command}`);
     for (const command of liveCommands) ipcMain.removeHandler(`live-behavior:${command}`);
     for (const command of ["play", "pause", "logout", "delete"]) ipcMain.removeHandler(`behavior:${command}`);
     for (const command of ["register", "complete", "cancel"]) ipcMain.removeHandler(`enrollment:${command}`);

@@ -4,112 +4,61 @@ Credentials, signing and profile identity stay in this process. AI output is
 never used to grant a session or vault permission.
 """
 
-from dataclasses import asdict
-from datetime import datetime, timezone
 from uuid import uuid4
 
-import httpx
-
-from packages.device_protocol.protocol.challenge import AuthenticationChallenge
+from apps.desktop.services.desktop_session import DesktopSession
 from packages.behavioral_ai.realtime.service import MonitoringService, ProfileStore
 
 
 class LiveBehaviorSession:
-    def __init__(self, enrollment, client, directory):
+    def __init__(self, enrollment, client, directory, authority=None):
         self.enrollment = enrollment
         self.client = client
         self.service = MonitoringService(ProfileStore(directory), threshold=3.0)
-        self.session = None
-        self.token = None
+        self.authority = authority or DesktopSession(enrollment, client)
+        self.authority.on_clear = self.service.logout
+
+    @property
+    def session(self):
+        return self.authority.session
+
+    @property
+    def token(self):
+        return self.authority.token
 
     def result(self, status=None, observation=None):
         result = dict(observation or self.service.result(status or "ready"))
         if status:
             result["status"] = status
-        result["authenticated"] = self.session is not None
+        result["authenticated"] = self.authority.snapshot()["authenticated"]
+        if not result["authenticated"]:
+            result["verification"] = result["quality"] = None
+            if result["status"] == "verified":
+                result["status"] = "session_required"
         result["capture_active"] = self.service.active
         return result
 
-    def clear(self):
-        self.service.logout()
-        self.session = self.token = None
-
-    @staticmethod
-    def current(data):
-        expiry = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00"))
-        return (data["state"] == "TRUSTED" and data.get("revoked_at") is None
-                and expiry.tzinfo is not None and expiry > datetime.now(timezone.utc))
-
     def authorized(self):
-        if self.session is None or not self.token:
+        # The shared authority is used by login, dashboard and timing commands.
+        # Updating the client also supports the existing offline integration test.
+        self.authority.client = self.client
+        if not self.authority.authorized():
             return False
-        try:
-            response = self.client.get(
-                f"/v1/sessions/{self.session['session_id']}",
-                headers={"Authorization": f"Bearer {self.token}"},
-            )
-            data = response.json()
-            valid = (response.status_code == 200
-                     and data["session_id"] == self.session["session_id"]
-                     and data["user_id"] == self.session["user_id"]
-                     and self.current(data))
-        except (httpx.RequestError, ValueError, KeyError, TypeError):
-            valid = False
-        if not valid:
-            self.clear()
-        return valid
+        user = self.authority.session["user_id"]
+        if self.service.user != user:
+            self.service.bind(user, "scoped-input")
+        return True
 
     def logout(self):
-        session, token = self.session, self.token
-        # Stop collection and drop all behavioral state before any network call.
-        self.clear()
-        confirmed = True
-        if session and token:
-            try:
-                response = self.client.post(
-                    f"/v1/sessions/{session['session_id']}/revoke",
-                    headers={"Authorization": f"Bearer {token}"},
-                )
-                confirmed = response.status_code in (200, 401)
-            except httpx.RequestError:
-                confirmed = False
-        return self.result("stopped" if confirmed else "stopped_revoke_unconfirmed")
+        result = self.authority.logout()
+        return self.result("stopped_revoke_unconfirmed" if result["reason"] == "REVOKE_UNCONFIRMED" else "stopped")
 
     def login(self, scan_success):
-        self.logout()
-        worker = self.enrollment
-        if type(scan_success) is not bool:
-            return self.result("invalid_command")
-        if not worker.paired or worker.registration is None or worker.device is None:
-            return self.result("re_enrollment_required")
-        try:
-            issuance_response = self.client.post("/v1/auth/challenges", json={
-                "user_id": worker.registration["user_id"],
-                "device_id": worker.device.device_id, "purpose": "login",
-            })
-            if issuance_response.status_code != 201:
-                return self.result("login_failed")
-            issuance = issuance_response.json()
-            challenge = AuthenticationChallenge(**issuance["challenge"])
-            signed = worker.sign_login_challenge(challenge, scan_success=scan_success)
-            response = self.client.post("/v1/auth/verify", json=asdict(signed))
-            if response.status_code != 200:
-                return self.result("login_failed")
-            data = response.json()
-            session, token = data["session"], data["access_token"]
-            # Keep received credentials private, including when context validation fails.
-            self.session, self.token = session, token
-            if (not isinstance(token, str) or not token
-                    or session["session_id"] != issuance["session_id"]
-                    or session["user_id"] != worker.registration["user_id"]
-                    or not self.current(session) or not self.authorized()):
-                self.logout()
-                return self.result("login_failed")
-            result = self.service.bind(session["user_id"], "scoped-input")
-            return self.result(observation=result)
-        except (httpx.RequestError, KeyError, TypeError, ValueError):
-            self.clear()
-            return self.result("login_failed")
+        result = self.authority.login(scan_success)
+        if not result["authenticated"]:
+            return self.result("re_enrollment_required" if result["reason"] == "RE_ENROLLMENT_REQUIRED" else "login_failed")
+        bound = self.service.bind(self.authority.session["user_id"], "scoped-input")
+        return self.result(observation=bound)
 
     def handle(self, command, data=None):
         data = data if isinstance(data, dict) else {}

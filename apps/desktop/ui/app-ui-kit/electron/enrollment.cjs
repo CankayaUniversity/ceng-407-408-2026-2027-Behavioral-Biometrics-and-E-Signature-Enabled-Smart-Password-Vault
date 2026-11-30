@@ -10,6 +10,7 @@ class EnrollmentBridge {
     this.profileDirectory = profileDirectory
     this.child = null
     this.pending = null
+    this.onStopped = () => {}
   }
 
   start() {
@@ -100,6 +101,7 @@ class EnrollmentBridge {
     const child = this.child
     this.child = null
     this.pending?.resolve({ error: code, retryable: false })
+    this.onStopped()
     child?.kill()
   }
 }

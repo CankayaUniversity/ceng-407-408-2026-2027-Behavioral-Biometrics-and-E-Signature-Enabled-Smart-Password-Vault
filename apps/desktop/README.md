@@ -3,22 +3,22 @@
 Cross-platform desktop application skeleton using Electron,
 React, TypeScript, and the existing shared UI kit.
 
-## Current Scope — APP-01 / APP-02
+## Current scope — APP-01 / APP-02 / APP-03 / AI-05
 
-- Login preview screen.
-- Dashboard screen.
-- Security Status screen.
-- Sidebar navigation.
-- Separate navigation controller and presentation components.
+- Local user/device enrollment and separate deterministic UI mock scenarios.
+- Real desktop login: fresh challenge, enrolled simulator signature, backend
+  verification and private session confirmation.
+- Login states for pending, trusted, failed, expired and unavailable attempts.
+- Dashboard navigation requires a fresh confirmed session; demo preview is a
+  separate page and grants no authority.
+- Application sign-out, session status refresh, worker-loss invalidation and
+  stale-response protection.
+- Consented scoped keyboard enrollment/verification using the same session.
 - Development-server and local-build startup modes.
-- User/device enrollment wizard with user, device/finger selection, review and result.
-- Local registration/pairing APIs through a private Electron → Python bridge.
-- Deterministic independent mock scenarios: success, duplicate device, rejection,
-  disconnect, timeout and expired pairing.
 
-Login, Dashboard and Security Status still display demo placeholders.
-Enrollment can create real local backend records, but does not authenticate a
-session, unlock a vault or start behavioral monitoring.
+Simulator scans are explicitly labeled; no physical fingerprint sensor is used.
+No vault operation is exposed yet. APP-04 remains separate. See the
+[APP-03 guide](../../docs/app-03-desktop-login.md) for setup, tests and limits.
 
 ## Architecture Decision
 
@@ -27,7 +27,7 @@ the existing React UI kit can be reused directly.
 
 Python behavioral AI and cryptography modules remain separate.
 The enrollment simulator is connected through a limited private bridge.
-Behavioral AI and vault integration remain later work.
+Behavioral AI is connected through the same private session; vault integration remains separate.
 
 The existing PySide6 data-collection prototype remains independent.
 
@@ -256,7 +256,7 @@ verification, invalid challenge rejection, and worker lifecycle
 behavior.
 
 Full graphical desktop login integration and restart notification
-remain subject to APP-03 integration and shared acceptance testing.
+now use the shared APP-03 desktop session; see the APP-03 guide for tested flows and limits.
 
 For the new isolated live integration smoke test, build the web app and run
 `npm run test:behavior:live-desktop` from `ui/app-ui-kit`, with `AEGIS_PYTHON`
@@ -264,3 +264,17 @@ pointing to an environment containing backend dependencies. It starts a disposab
 backend on port 8000, uses a temporary database/app data directory, and exercises
 real keyboard events in the practice area. Port 8000 must be free. The backend
 log-in credential is kept in Python; no secrets or raw text reach the renderer.
+
+## APP-03 login
+
+After local enrollment, open Login, choose **Begin sign-in**, then select a
+simulated successful or failed finger scan. Successful verification opens the
+authenticated dashboard. Begin a fresh attempt after failure or expiry. Use
+**Sign out of application** to discard local credentials and attempt backend
+revocation. Moving between Dashboard and Security Status preserves the same
+session; leaving the timing page only pauses collection.
+
+From `ui/app-ui-kit`, run `npm run test:login` for controller/native bridge tests,
+and `npm run test:login:desktop` after building for isolated real Electron/backend
+coverage. Set `AEGIS_PYTHON` to a Python environment with backend requirements.
+The smoke test requires a free port 8000 and uses a disposable database/app data.

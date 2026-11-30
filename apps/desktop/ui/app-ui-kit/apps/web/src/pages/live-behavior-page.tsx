@@ -3,13 +3,20 @@ import { Button } from "@workspace/ui/components/button"
 import { LiveController } from "../behavior/live-controller"
 import { eligibleCode } from "../behavior/timing"
 
-export function LiveBehaviorPage() {
+export function LiveBehaviorPage({
+  authenticated,
+}: {
+  authenticated: boolean
+}) {
   const [controller] = useState(() => new LiveController(window.liveBehavior))
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot
   )
   const area = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!authenticated) controller.interrupt()
+  }, [authenticated, controller])
   useEffect(() => {
     const timer = setInterval(() => {
       void controller.tick()
@@ -38,28 +45,13 @@ export function LiveBehaviorPage() {
     >
       <h2 className="text-xl font-semibold">Live behavioral verification</h2>
       <p>
-        First complete local user/device enrollment. Sign in below using that
-        enrolled simulator. Only timing inside the practice area is measured;
-        other fields and applications are never monitored.
+        First complete local user/device enrollment and sign in from Login. Only
+        timing inside the practice area is measured; other fields and
+        applications are never monitored.
       </p>
-      <div className="flex flex-wrap gap-3">
-        <Button
-          disabled={state.busy || state.active}
-          onClick={() => void controller.command("login")}
-        >
-          Sign in with enrolled simulator
-        </Button>
-        <Button
-          variant="outline"
-          onClick={() => void controller.command("logout")}
-        >
-          Sign out
-        </Button>
-      </div>
       <p>
-        Simulator mode: the sign-in button simulates a successful finger scan
-        and submits a signed device response to the backend. A behavioral match
-        does not unlock a vault.
+        Sign in from the Login page before starting a recording. Behavioral
+        verification uses that same application session and never grants access.
       </p>
       <label className="flex gap-2">
         <input
@@ -184,9 +176,10 @@ export function LiveBehaviorPage() {
       </div>
       <p className="text-sm text-muted-foreground">
         Leaving the area, switching windows, shortcuts or composition pause
-        collection and clear an incomplete window. Leaving this page signs out.
-        Only profile summaries are saved locally. The current comparison
-        threshold is uncalibrated and is not a confidence percentage.
+        collection and clear an incomplete window. Leaving this page pauses
+        collection; application sign-out is separate. Only profile summaries are
+        saved locally. The current comparison threshold is uncalibrated and is
+        not a confidence percentage.
       </p>
     </section>
   )

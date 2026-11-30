@@ -74,3 +74,6 @@ jobs:
 
       - name: Behavioral Python bridge tests
         run: npm run test:behavior
+
+      - name: Desktop login controller and bridge tests
+        run: npm run test:login

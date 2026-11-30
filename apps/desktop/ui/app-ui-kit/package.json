@@ -15,7 +15,9 @@
     "desktop:start": "electron electron/main.cjs",
     "test:behavior": "node --experimental-strip-types --test tests/behavior.test.mjs tests/live-behavior.test.mjs",
     "test:behavior:desktop": "node tests/behavior.smoke.mjs",
-    "test:behavior:live-desktop": "node tests/live-behavior.smoke.mjs"
+    "test:behavior:live-desktop": "node tests/live-behavior.smoke.mjs",
+    "test:login": "node --experimental-strip-types --test tests/login.test.mjs",
+    "test:login:desktop": "node tests/login.smoke.mjs"
   },
   "devDependencies": {
     "electron": "45.3.2",

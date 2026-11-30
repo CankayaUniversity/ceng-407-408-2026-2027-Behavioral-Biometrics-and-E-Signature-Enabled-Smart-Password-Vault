@@ -1,0 +1,208 @@
+"""One private authority for desktop login and behavioral session ownership."""
+
+from dataclasses import asdict
+from datetime import datetime, timezone
+
+import httpx
+
+from packages.device_protocol.protocol.challenge import AuthenticationChallenge
+
+
+class DesktopSession:
+    def __init__(self, enrollment, client):
+        self.enrollment = enrollment
+        self.client = client
+        self.session = None
+        self.token = None
+        self.challenge = None
+        self.pending_session_id = None
+        self.state = "SIGNED_OUT"
+        self.reason = "NOT_SIGNED_IN"
+        self.expires_at = None
+        self.on_clear = lambda: None
+
+    @staticmethod
+    def future(value):
+        if not isinstance(value, str):
+            return False
+        try:
+            expiry = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return expiry.tzinfo is not None and expiry > datetime.now(timezone.utc)
+        except ValueError:
+            return False
+
+    @property
+    def device_ready(self):
+        worker = self.enrollment
+        return bool(worker.paired and worker.enrolled and not worker.uncertain
+                    and worker.device is not None and worker.registration is not None
+                    and worker.slot is not None)
+
+    def clear(self, state="SIGNED_OUT", reason="NOT_SIGNED_IN"):
+        self.session = self.token = self.challenge = self.pending_session_id = None
+        self.expires_at = None
+        self.state, self.reason = state, reason
+        self.on_clear()
+
+    def snapshot(self):
+        if self.expires_at and not self.future(self.expires_at):
+            self.clear("EXPIRED", "SESSION_EXPIRED")
+        return {"schema_version": 1, "state": self.state, "reason": self.reason,
+                "authenticated": self.state == "TRUSTED", "device_ready": self.device_ready,
+                "expires_at": self.expires_at, "mode": "simulator"}
+
+    def logout(self):
+        session, token = self.session, self.token
+        self.clear("SIGNED_OUT", "SIGNED_OUT")
+        if session and token:
+            try:
+                response = self.client.post(
+                    f"/v1/sessions/{session['session_id']}/revoke",
+                    headers={"Authorization": f"Bearer {token}"})
+                if response.status_code not in (200, 401):
+                    self.reason = "REVOKE_UNCONFIRMED"
+            except httpx.RequestError:
+                self.reason = "REVOKE_UNCONFIRMED"
+        return self.snapshot()
+
+    def authorized(self):
+        if self.session is None or not self.token:
+            return False
+        if not self.device_ready:
+            self.clear("FAILED", "DEVICE_UNAVAILABLE")
+            return False
+        if not self.future(self.session["expires_at"]):
+            self.clear("EXPIRED", "SESSION_EXPIRED")
+            return False
+        try:
+            response = self.client.get(
+                f"/v1/sessions/{self.session['session_id']}",
+                headers={"Authorization": f"Bearer {self.token}"})
+            if response.status_code != 200:
+                # 401 cannot distinguish revocation from server-side expiry.
+                # Report rejection rather than inventing an authoritative state.
+                if response.status_code >= 500:
+                    self.clear("UNAVAILABLE", "BACKEND_UNAVAILABLE")
+                else:
+                    self.clear("FAILED", "SESSION_REJECTED")
+                return False
+            data = response.json()
+            if (data["session_id"] != self.session["session_id"]
+                    or data["user_id"] != self.session["user_id"]):
+                self.clear("FAILED", "SESSION_CONTEXT_MISMATCH")
+                return False
+            if not self.future(data["expires_at"]):
+                self.clear("EXPIRED", "SESSION_EXPIRED")
+                return False
+            if data["state"] != "TRUSTED" or data.get("revoked_at") is not None:
+                state = data["state"] if data["state"] in {"REVOKED", "EXPIRED", "REAUTH_REQUIRED"} else "FAILED"
+                self.clear(state, "SESSION_RESTRICTED")
+                return False
+            self.session = data
+            self.expires_at = data["expires_at"]
+            self.state, self.reason = "TRUSTED", "SESSION_CONFIRMED"
+            return True
+        except httpx.RequestError:
+            self.clear("UNAVAILABLE", "BACKEND_UNAVAILABLE")
+        except (ValueError, TypeError, KeyError):
+            self.clear("FAILED", "INVALID_SESSION_RESPONSE")
+        return False
+
+    def status(self):
+        if self.session is not None:
+            self.authorized()
+        return self.snapshot()
+
+    def begin(self):
+        self.logout()
+        if not self.device_ready:
+            self.clear("FAILED", "RE_ENROLLMENT_REQUIRED")
+            return self.snapshot()
+        worker = self.enrollment
+        try:
+            response = self.client.post("/v1/auth/challenges", json={
+                "user_id": worker.registration["user_id"],
+                "device_id": worker.device.device_id, "purpose": "login"})
+            if response.status_code != 201:
+                self.clear("FAILED", "CHALLENGE_REJECTED")
+                return self.snapshot()
+            issuance = response.json()
+            challenge = AuthenticationChallenge(**issuance["challenge"])
+            if (type(challenge.version) is not int or challenge.version != 1
+                    or challenge.user_id != worker.registration["user_id"]
+                    or challenge.device_id != worker.device.device_id
+                    or challenge.purpose != "login"
+                    or not all(isinstance(value, str) and value.strip() for value in
+                               (challenge.challenge_id, challenge.request_id, challenge.nonce, issuance["session_id"]))):
+                raise ValueError()
+            if not self.future(challenge.expires_at):
+                self.clear("EXPIRED", "CHALLENGE_EXPIRED")
+                return self.snapshot()
+            self.challenge, self.pending_session_id = challenge, issuance["session_id"]
+            self.expires_at = challenge.expires_at
+            self.state, self.reason = "AUTH_PENDING", "CHALLENGE_ISSUED"
+        except httpx.RequestError:
+            self.clear("UNAVAILABLE", "BACKEND_UNAVAILABLE")
+        except (ValueError, TypeError, KeyError):
+            self.clear("FAILED", "INVALID_CHALLENGE_RESPONSE")
+        return self.snapshot()
+
+    def complete(self, scan_success):
+        if type(scan_success) is not bool:
+            self.clear("FAILED", "INVALID_SCAN_REQUEST")
+            return self.snapshot()
+        if self.challenge is None:
+            if self.session is not None:
+                self.logout()
+            if self.state != "EXPIRED":
+                self.clear("FAILED", "NO_PENDING_LOGIN")
+            return self.snapshot()
+        challenge, pending_id = self.challenge, self.pending_session_id
+        if not self.future(challenge.expires_at):
+            self.clear("EXPIRED", "CHALLENGE_EXPIRED")
+            return self.snapshot()
+        # Consume the local attempt once; retry always starts a fresh challenge.
+        self.clear("FAILED", "LOGIN_FAILED")
+        try:
+            signed = self.enrollment.sign_login_challenge(challenge, scan_success=scan_success)
+            response = self.client.post("/v1/auth/verify", json=asdict(signed))
+            if response.status_code != 200:
+                codes = {"EXPIRED_CHALLENGE": ("EXPIRED", "CHALLENGE_EXPIRED"),
+                         "REPLAY_DETECTED": ("FAILED", "REPLAY_REJECTED"),
+                         "DEVICE_MISMATCH": ("FAILED", "DEVICE_MISMATCH"),
+                         "VERIFICATION_FAILED": ("FAILED", "SCAN_REJECTED")}
+                state, reason = codes.get(response.json().get("error", {}).get("code"), ("FAILED", "LOGIN_REJECTED"))
+                self.clear(state, reason)
+                return self.snapshot()
+            data = response.json()
+            session, token = data["session"], data["access_token"]
+            if (data.get("token_type") != "bearer" or not isinstance(token, str) or not token
+                    or session["session_id"] != pending_id
+                    or session["user_id"] != challenge.user_id
+                    or session["state"] != "TRUSTED" or session.get("revoked_at") is not None
+                    or not self.future(session["expires_at"])):
+                raise ValueError()
+            self.session, self.token = session, token
+            # A success reply alone is insufficient; confirm its private credential.
+            self.authorized()
+        except httpx.RequestError:
+            self.clear("UNAVAILABLE", "OUTCOME_UNKNOWN")
+        except (ValueError, TypeError, KeyError):
+            self.clear("FAILED", "INVALID_LOGIN_RESPONSE")
+        return self.snapshot()
+
+    def login(self, scan_success):
+        if self.begin()["state"] == "AUTH_PENDING":
+            return self.complete(scan_success)
+        return self.snapshot()
+
+    def handle(self, command, data=None):
+        if command == "begin":
+            return self.begin()
+        if command == "complete":
+            return self.complete(data.get("scanSuccess") if isinstance(data, dict) else None)
+        if command == "status":
+            return self.status()
+        if command == "logout":
+            return self.logout()
+        return {**self.snapshot(), "reason": "INVALID_COMMAND"}

@@ -99,10 +99,25 @@ try {
       .isDisabled(),
     true
   )
-  const failed = await page.evaluate(() => window.liveBehavior.login(false))
-  assert.equal(failed.authenticated, false)
-  await panel
-    .getByRole("button", { name: "Sign in with enrolled simulator" })
+  await page.getByRole("button", { name: "Login", exact: true }).click()
+  await page.getByRole("button", { name: "Begin sign-in", exact: true }).click()
+  await page
+    .getByRole("button", { name: "Simulate failed finger scan", exact: true })
+    .click()
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Authentication: FAILED" })
+    .waitFor()
+  await page.getByRole("button", { name: "Begin sign-in", exact: true }).click()
+  await page
+    .getByRole("button", {
+      name: "Simulate successful finger scan",
+      exact: true,
+    })
+    .click()
+  await page.getByRole("heading", { name: "Dashboard", exact: true }).waitFor()
+  await page
+    .getByRole("button", { name: "Security Status", exact: true })
     .click()
   await panel
     .getByRole("status")

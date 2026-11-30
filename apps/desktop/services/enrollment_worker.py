@@ -20,6 +20,7 @@ from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 from packages.device_protocol.protocol.response import AuthenticationResponse
 from dataclasses import asdict
 from apps.desktop.services.live_behavior import LiveBehaviorSession
+from apps.desktop.services.desktop_session import DesktopSession
 
 
 class EnrollmentWorker:
@@ -246,7 +247,8 @@ def main():
     signal.signal(signal.SIGTERM, terminate)
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=5.0, trust_env=False, follow_redirects=False) as client:
         worker = EnrollmentWorker(client)
-        live = LiveBehaviorSession(worker, client, sys.argv[1]) if len(sys.argv) == 2 else None
+        authority = DesktopSession(worker, client)
+        live = LiveBehaviorSession(worker, client, sys.argv[1], authority=authority) if len(sys.argv) == 2 else None
         try:
             for line in sys.stdin:
                 request = {}
@@ -261,6 +263,8 @@ def main():
                         result = worker.complete()
                     elif command == "sign_login_challenge":
                         result = worker.sign_login_request(request.get("data", {}))
+                    elif isinstance(command, str) and command.startswith("auth_"):
+                        result = authority.handle(command[5:], request.get("data"))
                     elif isinstance(command, str) and command.startswith("live_") and live:
                         result = live.handle(command[5:], request.get("data"))
                     else:
@@ -270,13 +274,15 @@ def main():
                     if live:
                         live.service.pause()
                     result = {"status": "worker_error", "capture_active": False}
-                    if not isinstance(request, dict) or not isinstance(request.get("command"), str) or not request["command"].startswith("live_"):
+                    if isinstance(request, dict) and str(request.get("command", "")).startswith("auth_"):
+                        authority.clear("FAILED", "WORKER_ERROR")
+                        result = authority.snapshot()
+                    elif not isinstance(request, dict) or not isinstance(request.get("command"), str) or not request["command"].startswith("live_"):
                         worker.uncertain = True
                         result = worker.result("OUTCOME_UNKNOWN")
                 print(json.dumps(result, allow_nan=False), flush=True)
         finally:
-            if live:
-                live.logout()
+            authority.logout()
 
 
 if __name__ == "__main__":
