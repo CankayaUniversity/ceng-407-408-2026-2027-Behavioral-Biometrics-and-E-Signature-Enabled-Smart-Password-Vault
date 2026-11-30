@@ -263,6 +263,16 @@ def main():
                         result = worker.complete()
                     elif command == "sign_login_challenge":
                         result = worker.sign_login_request(request.get("data", {}))
+                    elif command == "vault_binding":
+                        # Private native host request. Never forwarded to renderer IPC.
+                        result = {}
+                        if authority.authorized():
+                            result = {"binding": {
+                                "version": 1,
+                                "session_id": authority.session["session_id"],
+                                "user_id": authority.session["user_id"],
+                                "bearer_token": authority.token,
+                            }}
                     elif isinstance(command, str) and command.startswith("auth_"):
                         result = authority.handle(command[5:], request.get("data"))
                     elif isinstance(command, str) and command.startswith("live_") and live:

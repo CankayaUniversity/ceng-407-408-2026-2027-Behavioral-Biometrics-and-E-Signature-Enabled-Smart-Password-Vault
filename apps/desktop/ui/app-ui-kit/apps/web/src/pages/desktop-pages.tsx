@@ -19,7 +19,7 @@ const dashboardCards = [
   {
     title: "Password vault",
     status: "Unavailable",
-    description: "Vault integration has not been connected.",
+    description: "Sign in and use your master password to open the vault.",
   },
   {
     title: "Fingerprint device",
@@ -38,7 +38,7 @@ export function DashboardPage({ auth }: { auth?: AuthSnapshot }) {
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
         {auth?.authenticated
-          ? "Signed-in workspace. Password vault integration remains unavailable."
+          ? "Signed-in workspace. Open Vault to manage your local credentials."
           : "Demo preview only. No authentication or credential access is provided."}
       </p>
 
@@ -107,7 +107,7 @@ export function SecurityStatusPage({
         <CardContent>
           <p className="text-sm leading-6 text-muted-foreground">
             Signed simulator session status is shown in the live panel above.
-            Vault access is unavailable. Risk aggregation and automatic locking
+            The vault uses its own lock. Risk aggregation and automatic locking
             will be implemented separately.
           </p>
         </CardContent>

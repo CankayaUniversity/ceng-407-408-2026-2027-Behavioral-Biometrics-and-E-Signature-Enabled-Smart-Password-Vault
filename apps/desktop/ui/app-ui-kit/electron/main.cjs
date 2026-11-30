@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { app, BrowserWindow, ipcMain } = require("electron");
 const { LiveBehaviorBridge } = require("./live-behavior.cjs");
+const { VaultBridge, operations } = require("./vault.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
 const { EnrollmentBridge } = require("./enrollment.cjs");
 const { pathToFileURL } = require("node:url");
@@ -28,6 +29,19 @@ function createWindow() {
       preload: path.join(__dirname, "preload.cjs"),
     },
   });
+
+  const contents = window.webContents;
+  let authChangesPending = 0;
+  const vault = new VaultBridge(path.join(app.getPath("userData"), "vaults"), enrollment, code => {
+    if (!contents.isDestroyed()) contents.send("vault:invalidated", code);
+  });
+  for (const operation of operations) {
+    ipcMain.handle(`vault:${operation}`, (event, data) => {
+      if (!trusted(event)) throw new Error("Untrusted vault request");
+      if (authChangesPending && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
+      return vault.call(operation, data);
+    });
+  }
 
   const builtUrl = pathToFileURL(path.join(__dirname, "../apps/web/dist/index.html")).href;
   function trusted(event) {
@@ -90,7 +104,10 @@ function createWindow() {
         }
         payload = { samples: data.samples };
       }
-      return live.call(command, payload);
+      if (!["login", "logout"].includes(command)) return live.call(command, payload);
+      authChangesPending++;
+      void vault.retire();
+      return live.call(command, payload).finally(() => { authChangesPending--; });
     });
   }
   const authCommands = ["begin", "complete", "status", "logout"];
@@ -100,18 +117,27 @@ function createWindow() {
       if (command === "complete" && (!data || typeof data.scanSuccess !== "boolean")) {
         return { state: "FAILED", authenticated: false, reason: "INVALID_SCAN_REQUEST" };
       }
-      return live.call(`auth-${command}`, command === "complete" ? { scanSuccess: data.scanSuccess } : undefined);
+      if (command !== "status") {
+        authChangesPending++;
+        void vault.retire();
+      }
+      return live.call(`auth-${command}`, command === "complete" ? { scanSuccess: data.scanSuccess } : undefined).then(result => {
+        if (command === "status" && result.authenticated === false) void vault.retire();
+        return result;
+      }).finally(() => { if (command !== "status") authChangesPending--; });
     });
   }
-  const contents = window.webContents;
   live.onSessionLost = () => {
+    void vault.retire();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   enrollment.onStopped = () => {
+    void vault.retire();
     live.stop();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   window.on("closed", () => {
+    for (const operation of operations) ipcMain.removeHandler(`vault:${operation}`);
     live.stop();
     enrollment.stop();
     behavior.stop();
