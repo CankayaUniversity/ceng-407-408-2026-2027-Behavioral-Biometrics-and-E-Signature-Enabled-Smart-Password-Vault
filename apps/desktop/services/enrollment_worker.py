@@ -6,6 +6,7 @@ this process. Devices are intentionally memory-only until the application exits.
 
 import json
 import sys
+import signal
 from base64 import urlsafe_b64encode
 from datetime import datetime, timezone
 
@@ -18,6 +19,7 @@ from packages.device_protocol.simulator.mock_device import MockFingerprintDevice
 from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 from packages.device_protocol.protocol.response import AuthenticationResponse
 from dataclasses import asdict
+from apps.desktop.services.live_behavior import LiveBehaviorSession
 
 
 class EnrollmentWorker:
@@ -238,27 +240,43 @@ class EnrollmentWorker:
 
 
 def main():
-    with httpx.Client(base_url="http://127.0.0.1:8000", timeout=8.0, trust_env=False, follow_redirects=False) as client:
+    def terminate(_signal, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, terminate)
+    with httpx.Client(base_url="http://127.0.0.1:8000", timeout=5.0, trust_env=False, follow_redirects=False) as client:
         worker = EnrollmentWorker(client)
-        for line in sys.stdin:
-            try:
-                request = json.loads(line)
-                command = request.get("command")
-                if command == "register":
-                    result = worker.register(request.get("data", {}))
-                elif command == "complete":
-                    result = worker.complete()
-                elif command == "sign_login_challenge":
-                    result = worker.sign_login_request(
-                    request.get("data", {})
-                )
-                else:
-                    result = worker.result("INVALID_COMMAND")
-            except Exception:
-                # Never serialize exception strings: HTTP errors can contain secrets.
-                worker.uncertain = True
-                result = worker.result("OUTCOME_UNKNOWN")
-            print(json.dumps(result), flush=True)
+        live = LiveBehaviorSession(worker, client, sys.argv[1]) if len(sys.argv) == 2 else None
+        try:
+            for line in sys.stdin:
+                request = {}
+                try:
+                    if len(line) > 32000:
+                        raise ValueError()
+                    request = json.loads(line)
+                    command = request.get("command")
+                    if command == "register":
+                        result = worker.register(request.get("data", {}))
+                    elif command == "complete":
+                        result = worker.complete()
+                    elif command == "sign_login_challenge":
+                        result = worker.sign_login_request(request.get("data", {}))
+                    elif isinstance(command, str) and command.startswith("live_") and live:
+                        result = live.handle(command[5:], request.get("data"))
+                    else:
+                        result = worker.result("INVALID_COMMAND")
+                except Exception:
+                    # Never serialize exception strings: HTTP errors can contain secrets.
+                    if live:
+                        live.service.pause()
+                    result = {"status": "worker_error", "capture_active": False}
+                    if not isinstance(request, dict) or not isinstance(request.get("command"), str) or not request["command"].startswith("live_"):
+                        worker.uncertain = True
+                        result = worker.result("OUTCOME_UNKNOWN")
+                print(json.dumps(result, allow_nan=False), flush=True)
+        finally:
+            if live:
+                live.logout()
 
 
 if __name__ == "__main__":

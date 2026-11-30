@@ -12,3 +12,14 @@ contextBridge.exposeInMainWorld("behavior", {
   logout: () => ipcRenderer.invoke("behavior:logout"),
   deleteProfile: () => ipcRenderer.invoke("behavior:delete"),
 })
+
+contextBridge.exposeInMainWorld("liveBehavior", {
+  login: scanSuccess => ipcRenderer.invoke("live-behavior:login", { scanSuccess }),
+  status: () => ipcRenderer.invoke("live-behavior:status"),
+  start: (mode, consent) => ipcRenderer.invoke("live-behavior:start", { mode, consent }),
+  samples: samples => ipcRenderer.invoke("live-behavior:samples", { samples }),
+  pause: () => ipcRenderer.invoke("live-behavior:pause"),
+  finish: () => ipcRenderer.invoke("live-behavior:finish"),
+  logout: () => ipcRenderer.invoke("live-behavior:logout"),
+  deleteProfile: () => ipcRenderer.invoke("live-behavior:delete"),
+})

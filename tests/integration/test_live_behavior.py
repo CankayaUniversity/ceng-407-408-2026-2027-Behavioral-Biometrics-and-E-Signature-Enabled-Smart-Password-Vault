@@ -1,0 +1,123 @@
+"""Real signed device login + session authorization + behavioral runtime."""
+from datetime import datetime, timedelta, timezone
+import json
+
+import httpx
+import pytest
+
+from apps.desktop.services.enrollment_worker import EnrollmentWorker
+from apps.desktop.services.live_behavior import LiveBehaviorSession
+from tests.integration.test_desktop_enrollment import enrollment_api, INPUT
+from packages.behavioral_ai.realtime.playback import synthetic_window
+from services.backend.app.api import sessions
+from services.backend.app.models import Session
+
+
+@pytest.fixture
+def live(enrollment_api, tmp_path, monkeypatch):
+    client, factory = enrollment_api
+    monkeypatch.setattr(sessions, "SessionLocal", factory)
+    worker = EnrollmentWorker(client)
+    assert worker.register(INPUT)["error"] is None
+    assert worker.complete()["error"] is None
+    instance = LiveBehaviorSession(worker, client, tmp_path / "profiles")
+    yield instance, factory
+    instance.logout()
+
+
+def sign_in(instance):
+    result = instance.handle("login", {"scanSuccess": True})
+    assert result["authenticated"] and not result["capture_active"]
+    assert instance.session["state"] == "TRUSTED"
+
+
+def enroll(instance):
+    for index in (1, 2):
+        start = instance.handle("start", {"mode": "enroll", "consent": True})
+        assert start["capture_active"]
+        result = instance.handle("samples", {"samples": synthetic_window(index)})
+        assert result["status"] == "enrollment_recorded" and not result["capture_active"]
+    assert instance.handle("finish")["model_ready"]
+
+
+def test_signed_login_enrollment_holdout_and_private_credentials(live):
+    instance, _ = live
+    assert instance.handle("start", {"mode": "enroll", "consent": True})["status"] == "session_required"
+    assert not instance.handle("login", {"scanSuccess": False})["authenticated"]
+    sign_in(instance)
+    assert instance.handle("start", {"mode": "verify", "consent": True})["status"] == "model_not_ready"
+    assert instance.handle("start", {"mode": "enroll", "consent": False})["status"] == "consent_required"
+    enroll(instance)
+    instance.handle("start", {"mode": "verify", "consent": True, "user_id": "attacker"})
+    result = instance.handle("samples", {"samples": synthetic_window(3)})
+    assert result["verification"]["reason"] == "match"
+    assert result["source"] == "scoped-input"
+    assert instance.service.user == instance.enrollment.registration["user_id"]
+    for secret in (instance.token, instance.session["session_id"], instance.session["user_id"], "access_token", "dwell_ms"):
+        assert secret not in json.dumps(result)
+
+
+@pytest.mark.parametrize("restriction", ["REVOKED", "EXPIRED", "REAUTH_REQUIRED"])
+def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restriction):
+    instance, factory = live
+    sign_in(instance)
+    instance.handle("start", {"mode": "enroll", "consent": True})
+    instance.handle("samples", {"samples": synthetic_window(1)[:50]})
+    with factory.begin() as db:
+        session = db.get(Session, instance.session["session_id"])
+        if restriction == "EXPIRED":
+            session.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        else:
+            session.state = restriction
+    result = instance.handle("samples", {"samples": synthetic_window(1)[50:]})
+    assert result["status"] == "session_required"
+    assert not result["authenticated"] and not result["capture_active"]
+    assert instance.token is None and not instance.service.samples and not instance.service.vectors
+
+
+def test_logout_revokes_backend_and_profile_reload_delete(live):
+    instance, factory = live
+    sign_in(instance)
+    enroll(instance)
+    user, sid = instance.service.user, instance.session["session_id"]
+    assert instance.handle("logout")["status"] == "stopped"
+    with factory() as db:
+        assert db.get(Session, sid).state == "REVOKED"
+    assert instance.token is None and instance.service.user is None
+    sign_in(instance)
+    assert instance.service.profile is not None
+    assert instance.handle("delete")["status"] == "deleted"
+    assert not instance.service.store.path(user).exists()
+    assert instance.handle("start", {"mode": "verify", "consent": True})["status"] == "model_not_ready"
+
+
+def test_backend_loss_fails_closed_even_with_a_loaded_profile(live):
+    instance, _ = live
+    sign_in(instance)
+    enroll(instance)
+    instance.handle("start", {"mode": "verify", "consent": True})
+    class Offline:
+        def get(self, *args, **kwargs):
+            raise httpx.ConnectError("sensitive backend detail")
+    original = instance.client
+    instance.client = Offline()
+    result = instance.handle("samples", {"samples": synthetic_window(3)})
+    instance.client = original
+    assert result["status"] == "session_required"
+    assert result["verification"] is None and not result["capture_active"]
+    assert "sensitive" not in json.dumps(result)
+
+
+def test_profile_deletion_and_pause_drop_partial_windows(live):
+    instance, _ = live
+    sign_in(instance)
+    instance.handle("start", {"mode": "enroll", "consent": True})
+    instance.handle("samples", {"samples": synthetic_window(1)[:99]})
+    instance.handle("pause")
+    instance.handle("start", {"mode": "enroll", "consent": True})
+    result = instance.handle("samples", {"samples": synthetic_window(2)[:1]})
+    assert result["buffered_samples"] == 1 and not instance.service.vectors
+    instance.handle("delete")
+    assert not instance.service.samples and not instance.service.active
+    result = instance.handle("samples", {"samples": synthetic_window(3)})
+    assert result["status"] == "paused" and result["verification"] is None

@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { app, BrowserWindow, ipcMain } = require("electron");
+const { LiveBehaviorBridge } = require("./live-behavior.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
 const { EnrollmentBridge } = require("./enrollment.cjs");
 const { pathToFileURL } = require("node:url");
@@ -8,7 +9,8 @@ const DEV_URL = "http://127.0.0.1:5173";
 const isDevelopment = !app.isPackaged && process.argv.includes("--dev");
 
 function createWindow() {
-  const enrollment = new EnrollmentBridge();
+  const enrollment = new EnrollmentBridge(path.join(app.getPath("userData"), "behavioral-profiles"));
+  const live = new LiveBehaviorBridge(enrollment);
   const behavior = new BehaviorBridge(path.join(app.getPath("userData"), "behavioral-demo-profiles"));
   const window = new BrowserWindow({
     width: 1280,
@@ -36,6 +38,7 @@ function createWindow() {
     ipcMain.handle(`enrollment:${command}`, (event, data) => {
       if (!trusted(event)) throw new Error("Untrusted enrollment request");
       if (command === "cancel") {
+        live.stop();
         enrollment.stop();
         return;
       }
@@ -64,15 +67,43 @@ function createWindow() {
       return behavior.call(command);
     });
   }
+  const liveCommands = ["login", "status", "start", "samples", "pause", "finish", "logout", "delete"];
+  for (const command of liveCommands) {
+    ipcMain.handle(`live-behavior:${command}`, (event, data) => {
+      if (!trusted(event)) throw new Error("Untrusted timing request");
+      let payload;
+      if (command === "login") {
+        if (!data || typeof data.scanSuccess !== "boolean") return { status: "invalid_command" };
+        payload = { scanSuccess: data.scanSuccess };
+      } else if (command === "start") {
+        if (!data || data.consent !== true || !["enroll", "verify"].includes(data.mode)) {
+          return live.call("pause");
+        }
+        payload = { consent: true, mode: data.mode };
+      } else if (command === "samples") {
+        const fields = ["dwell_ms", "down_down_ms", "flight_ms"];
+        if (!data || !Array.isArray(data.samples) || data.samples.length > 100 ||
+            data.samples.some(sample => !sample || typeof sample !== "object" ||
+              Object.keys(sample).length !== 3 || fields.some(field => !(field in sample)) ||
+              fields.some(field => sample[field] !== null && (typeof sample[field] !== "number" || !Number.isFinite(sample[field]))))) {
+          return live.call("pause");
+        }
+        payload = { samples: data.samples };
+      }
+      return live.call(command, payload);
+    });
+  }
   window.on("closed", () => {
+    live.stop();
     enrollment.stop();
     behavior.stop();
+    for (const command of liveCommands) ipcMain.removeHandler(`live-behavior:${command}`);
     for (const command of ["play", "pause", "logout", "delete"]) ipcMain.removeHandler(`behavior:${command}`);
     for (const command of ["register", "complete", "cancel"]) ipcMain.removeHandler(`enrollment:${command}`);
   });
 
   window.setMenuBarVisibility(false);
-  window.webContents.on("did-start-loading", () => { enrollment.stop(); behavior.stop(); });
+  window.webContents.on("did-start-loading", () => { live.stop(); enrollment.stop(); behavior.stop(); });
 
   window.once("ready-to-show", () => {
     window.show();

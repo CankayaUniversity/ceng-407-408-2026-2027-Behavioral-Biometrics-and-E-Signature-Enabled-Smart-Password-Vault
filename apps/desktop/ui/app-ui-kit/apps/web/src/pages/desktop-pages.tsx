@@ -1,3 +1,4 @@
+import { LiveBehaviorPage } from "./live-behavior-page"
 import { BehaviorPage } from "./behavior-page"
 import { Button } from "@workspace/ui/components/button"
 import { Badge } from "@workspace/ui/components/badge"
@@ -12,9 +13,10 @@ import {
 type LoginPageProps = {
   onPreview: () => void
   onEnroll: () => void
+  onSecurity: () => void
 }
 
-export function LoginPage({ onPreview, onEnroll }: LoginPageProps) {
+export function LoginPage({ onPreview, onEnroll, onSecurity }: LoginPageProps) {
   return (
     <div className="mx-auto w-full max-w-lg py-12">
       <Card>
@@ -29,11 +31,12 @@ export function LoginPage({ onPreview, onEnroll }: LoginPageProps) {
 
         <CardContent>
           <p className="text-sm leading-6 text-muted-foreground">
-            Device verification and account sign-in will be connected
-            in a later sprint. You can explore the interface in demo mode.
+            Complete enrollment, then open behavioral verification to sign in
+            with your enrolled simulator and record timing in the practice area.
           </p>
 
           <Button onClick={onEnroll}>Create user and enroll device</Button>
+          <Button onClick={onSecurity}>Open behavioral verification</Button>
           <Button variant="outline" onClick={onPreview}>
             Explore demo workspace
           </Button>
@@ -101,41 +104,23 @@ export function DashboardPage() {
 export function SecurityStatusPage() {
   return (
     <div className="space-y-6">
-      <BehaviorPage />
+      <LiveBehaviorPage />
+      <details><summary className="cursor-pointer">Synthetic playback demonstration</summary><BehaviorPage /></details>
       <Card>
         <CardHeader>
           <CardTitle>
             <h2>Security overview</h2>
           </CardTitle>
           <CardDescription>
-            Authentication, vault access, and behavioral risk
-            will be displayed separately.
+            Behavioral observations do not grant access to the password vault.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <dl className="divide-y divide-border">
-            {[
-              ["Authentication", "Not authenticated"],
-              ["Vault access", "Unavailable"],
-              ["Device verification", "Not performed"],
-              ["Behavioral risk", "Unknown"],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className="flex flex-wrap items-center justify-between gap-3 py-4"
-              >
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd>
-                  <Badge variant="outline">{value}</Badge>
-                </dd>
-              </div>
-            ))}
-          </dl>
-
-          <p className="text-xs leading-5 text-muted-foreground">
-            Demo mode does not provide authentication or access
-            to stored credentials.
+          <p className="text-sm leading-6 text-muted-foreground">
+            Signed simulator session status is shown in the live panel above.
+            Vault access is unavailable. Risk aggregation and automatic locking
+            will be implemented separately.
           </p>
         </CardContent>
       </Card>

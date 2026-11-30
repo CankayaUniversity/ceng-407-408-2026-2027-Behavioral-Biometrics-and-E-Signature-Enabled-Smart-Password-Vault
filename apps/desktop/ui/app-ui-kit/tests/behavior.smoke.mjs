@@ -18,6 +18,7 @@ try {
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   await page.getByRole("button", { name: "Security Status", exact: true }).click()
+  await page.getByText("Synthetic playback demonstration", { exact: true }).click()
   const panel = page.getByRole("region", { name: "Behavioral verification demonstration" })
   const record1 = panel.getByRole("button", { name: "Record session 1", exact: true })
   assert.equal(await record1.isDisabled(), true)
@@ -43,6 +44,7 @@ try {
   await panel.getByRole("status").filter({ hasText: "model_not_ready" }).waitFor()
   await page.getByRole("button", { name: "Dashboard", exact: true }).click()
   await page.getByRole("button", { name: "Security Status", exact: true }).click()
+  await page.getByText("Synthetic playback demonstration", { exact: true }).click()
   assert.equal(await panel.getByRole("checkbox").isChecked(), false)
   assert.deepEqual(errors, [])
   console.log(`Electron + Python behavior playback passed. Screenshot: ${temporary}/behavior.png`)

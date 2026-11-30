@@ -180,11 +180,12 @@ validation, duplicate ownership, expiration, simulator rejection, safe retry,
 key stability, secret redaction and uncertain-write handling.
 
 
-## Behavioral verification playback (AI-05)
+## Behavioral verification (AI-05)
 
-Open Security Status in the built Electron app for consented deterministic
-synthetic enrollment and verification. This is a demonstration and does not
-authenticate a user or unlock a vault. See [AI-05 setup and limitations](../../docs/ai-05-realtime-verification.md).
+Complete local device enrollment, then open Security Status for signed simulator
+sign-in, consented scoped timing collection, two-recording profile enrollment and
+live claimed-user verification. Synthetic playback is a separate demonstration.
+Behavioral observations never authenticate a user or unlock a vault. See [AI-05 setup and limitations](../../docs/ai-05-realtime-verification.md).
 
 From `ui/app-ui-kit`, run `npm run test:behavior` for the real Python bridge
 and `npm run test:behavior:desktop` after building for the isolated Electron
@@ -256,3 +257,10 @@ behavior.
 
 Full graphical desktop login integration and restart notification
 remain subject to APP-03 integration and shared acceptance testing.
+
+For the new isolated live integration smoke test, build the web app and run
+`npm run test:behavior:live-desktop` from `ui/app-ui-kit`, with `AEGIS_PYTHON`
+pointing to an environment containing backend dependencies. It starts a disposable
+backend on port 8000, uses a temporary database/app data directory, and exercises
+real keyboard events in the practice area. Port 8000 must be free. The backend
+log-in credential is kept in Python; no secrets or raw text reach the renderer.

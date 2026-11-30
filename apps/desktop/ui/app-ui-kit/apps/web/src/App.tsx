@@ -63,9 +63,9 @@ export function App() {
         />
 
         <div className="mt-auto space-y-3 px-2 pt-8">
-          <Badge variant="outline">Enrollment + UI preview</Badge>
+          <Badge variant="outline">Enrollment + behavioral verification</Badge>
           <p className="text-xs leading-5 text-muted-foreground">
-            Enrollment can use local services. Login and vault remain previews.
+            Signed simulator sign-in and scoped timing are available in Security Status. Vault remains a preview.
           </p>
         </div>
       </aside>
@@ -81,7 +81,7 @@ export function App() {
         </header>
 
         {activePage === "login" && (
-          <LoginPage onPreview={() => navigate("dashboard")} onEnroll={() => navigate("enrollment")} />
+          <LoginPage onPreview={() => navigate("dashboard")} onEnroll={() => navigate("enrollment")} onSecurity={() => navigate("security")} />
         )}
 
         {activePage === "dashboard" && <DashboardPage />}

@@ -39,8 +39,32 @@ Lifecycle statuses include `consent_required`, `permission_denied`, `no_context`
 `enrollment_recorded`, `ready`, `verified`, `paused`, `stopped`, `deleted`.
 Worker/transport errors expose fixed codes and no exception text.
 
-The renderer sees no user/session IDs, raw events, key codes, typed text, feature
-vectors, profile path, secrets or traceback. Public dataset identity/provenance
-stays within the local adapter/runtime. An eventual authenticated integration
-must attach trusted session context outside the renderer and review a separate
-risk-event contract before sending any observations to a backend.
+Worker replies contain no user/session IDs, raw key events, key codes, typed text,
+feature vectors, profile path, secrets or traceback. The scoped collector pairs
+key codes temporarily in renderer memory; only the three timing fields are sent
+to Python. Public dataset identity/provenance
+stays within the local adapter/runtime. The live integration binds trusted session context inside the private enrollment worker. A separate
+risk-event contract is required before sending observations to a backend.
+
+## Authenticated scoped-input bridge
+
+The `liveBehavior` API exposes `login(scanSuccess)`, `status()`,
+`start(mode, consent)`, `samples(timingSamples)`, `pause()`, `finish()`, `logout()`
+and `deleteProfile()`. Login's `scanSuccess` explicitly controls a simulated scan;
+it cannot bypass backend signature verification. User IDs, session IDs, tokens,
+thresholds and paths are never accepted from the renderer.
+
+Results add `authenticated` and `capture_active` booleans to the observation.
+These describe the backend-verified simulator session and collector lifecycle;
+`verification.accepted` does not change either authorization or vault state.
+Missing/restricted credentials return `session_required`, a missing enrolled
+simulator returns `re_enrollment_required`, and invalid signed login returns
+`login_failed`. The native gate also returns `busy`, `cancelled`, `paused` or
+`bridge_error` without an observation; consumers must not restore a previous
+score from these replies. Unexpected worker failures expose `worker_error`.
+
+Every live timing batch and lifecycle action (except login/logout) rechecks the
+private backend session. Idle status checks run about every five seconds; revoke
+or expiry is observed on the next check/batch. Logout drops local timing,
+profile references and credentials before revocation. An unreachable backend
+returns `stopped_revoke_unconfirmed`, without enabling local collection.
