@@ -1,7 +1,7 @@
-"""VLT-01: Proposed Desktop-to-Vault interface (requires team approval).
+"""In-process vault operation signatures and credential DTOs.
 
-This module defines contracts only. It does not implement cryptography,
-storage, authentication, or session policy.
+The VLT-05 desktop wire contract is defined in contracts.vault_messages.
+Session authorization is enforced by the Vault lifecycle facade.
 """
 
 from dataclasses import dataclass
