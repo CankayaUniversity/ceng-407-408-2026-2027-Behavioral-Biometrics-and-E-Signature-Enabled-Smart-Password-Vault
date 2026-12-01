@@ -18,6 +18,7 @@ React, TypeScript, and the existing shared UI kit.
 
 Simulator scans are explicitly labeled; no physical fingerprint sensor is used.
 APP-04 provides local password vault operations after login. See the
+No vault operation is exposed yet. APP-04 remains separate. See the
 [APP-03 guide](../../docs/app-03-desktop-login.md) for setup, tests and limits.
 
 ## Architecture Decision

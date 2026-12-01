@@ -133,6 +133,14 @@ function createWindow() {
   };
   enrollment.onStopped = () => {
     void vault.retire();
+      return live.call(`auth-${command}`, command === "complete" ? { scanSuccess: data.scanSuccess } : undefined);
+    });
+  }
+  const contents = window.webContents;
+  live.onSessionLost = () => {
+    if (!contents.isDestroyed()) contents.send("auth:invalidated");
+  };
+  enrollment.onStopped = () => {
     live.stop();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };

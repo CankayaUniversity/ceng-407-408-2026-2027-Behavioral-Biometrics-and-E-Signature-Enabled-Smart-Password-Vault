@@ -3,6 +3,7 @@ import { SessionController } from "../auth/session-controller"
 
 export type PageId =
   "login" | "dashboard" | "security" | "enrollment" | "preview" | "vault"
+  "login" | "dashboard" | "security" | "enrollment" | "preview"
 export const PAGE_TITLES: Record<PageId, string> = {
   login: "Login",
   dashboard: "Dashboard",
@@ -37,6 +38,12 @@ export function useAppController() {
       const confirmed = await session.refresh()
       if (generation === navigationGeneration.current)
         setPage(confirmed ? next : "login")
+  const activePage = page === "dashboard" && !session.trusted() ? "login" : page
+  async function navigate(next: string) {
+    const generation = ++navigationGeneration.current
+    if (next === "dashboard") {
+      const confirmed = await session.refresh()
+      if (generation === navigationGeneration.current) setPage(confirmed ? "dashboard" : "login")
       return
     }
     if (["login", "security", "enrollment", "preview"].includes(next)) {
@@ -46,6 +53,7 @@ export function useAppController() {
         !session.trusted() &&
         (pending.busy || pending.state === "AUTH_PENDING")
       ) {
+      if (next !== "login" && !session.trusted() && (pending.busy || pending.state === "AUTH_PENDING")) {
         void session.run("logout")
       }
       setPage(next as PageId)

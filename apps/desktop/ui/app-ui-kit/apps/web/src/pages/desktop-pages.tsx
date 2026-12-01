@@ -39,6 +39,7 @@ export function DashboardPage({ auth }: { auth?: AuthSnapshot }) {
       <p className="text-sm text-muted-foreground">
         {auth?.authenticated
           ? "Signed-in workspace. Open Vault to manage your local credentials."
+          ? "Signed-in workspace. Password vault integration remains unavailable."
           : "Demo preview only. No authentication or credential access is provided."}
       </p>
 
