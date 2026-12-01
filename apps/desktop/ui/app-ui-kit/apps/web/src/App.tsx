@@ -1,9 +1,16 @@
-import { LayoutDashboard, LogIn, ShieldCheck, UserPlus } from "lucide-react"
+import {
+  LayoutDashboard,
+  LockKeyhole,
+  LogIn,
+  ShieldCheck,
+  UserPlus,
+} from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Navigation } from "@workspace/ui/components/navigation"
 
 import { useAppController } from "./controllers/use-app-controller"
+import { VaultPage } from "./pages/vault-page"
 import { LoginPage } from "./pages/login-page"
 import { EnrollmentPage } from "./pages/enrollment-page"
 import { DashboardPage, SecurityStatusPage } from "./pages/desktop-pages"
@@ -23,6 +30,11 @@ const navigationItems = [
     id: "dashboard",
     label: "Dashboard",
     icon: <LayoutDashboard aria-hidden="true" className="size-4" />,
+  },
+  {
+    id: "vault",
+    label: "Vault",
+    icon: <LockKeyhole aria-hidden="true" className="size-4" />,
   },
   {
     id: "security",
@@ -60,7 +72,7 @@ export function App() {
           <Badge variant="outline">Enrollment + behavioral verification</Badge>
           <p className="text-xs leading-5 text-muted-foreground">
             Sign in with your enrolled simulator. Behavioral verification uses
-            the same session. Vault access remains unavailable.
+            the same session. Open Vault to manage local credentials.
           </p>
         </div>
       </aside>
@@ -95,6 +107,7 @@ export function App() {
         )}
 
         {activePage === "dashboard" && <DashboardPage auth={auth} />}
+        {activePage === "vault" && <VaultPage />}
         {activePage === "preview" && <DashboardPage />}
 
         {activePage === "security" && (

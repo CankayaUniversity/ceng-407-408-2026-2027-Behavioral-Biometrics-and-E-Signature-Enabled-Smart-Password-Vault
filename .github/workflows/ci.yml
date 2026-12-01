@@ -77,3 +77,6 @@ jobs:
 
       - name: Desktop login controller and bridge tests
         run: npm run test:login
+
+      - name: Desktop vault bridge tests
+        run: npm run test:vault

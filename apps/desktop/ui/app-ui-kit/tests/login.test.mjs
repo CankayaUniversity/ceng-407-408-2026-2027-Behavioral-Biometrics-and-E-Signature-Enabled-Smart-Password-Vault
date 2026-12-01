@@ -207,6 +207,7 @@ test("sandboxed preload exposes the minimal auth API and unsubscribes notificati
   assert.deepEqual(Object.keys(surfaces).sort(), [
     "behavior",
     "desktopAuth",
+    "desktopVault",
     "enrollment",
     "liveBehavior",
   ])

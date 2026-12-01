@@ -35,3 +35,20 @@ contextBridge.exposeInMainWorld("desktopAuth", {
     return () => ipcRenderer.removeListener("auth:invalidated", listener);
   },
 })
+
+contextBridge.exposeInMainWorld("desktopVault", {
+  status: () => ipcRenderer.invoke("vault:status"),
+  create: master_password => ipcRenderer.invoke("vault:create", { master_password }),
+  unlock: master_password => ipcRenderer.invoke("vault:unlock", { master_password }),
+  lock: () => ipcRenderer.invoke("vault:lock"),
+  list: () => ipcRenderer.invoke("vault:list"),
+  get: record_id => ipcRenderer.invoke("vault:get", { record_id }),
+  add: fields => ipcRenderer.invoke("vault:add", fields),
+  update: (record_id, fields) => ipcRenderer.invoke("vault:update", { ...fields, record_id }),
+  delete: record_id => ipcRenderer.invoke("vault:delete", { record_id }),
+  onInvalidated: callback => {
+    const listener = (_event, code) => callback(code);
+    ipcRenderer.on("vault:invalidated", listener);
+    return () => ipcRenderer.removeListener("vault:invalidated", listener);
+  },
+})

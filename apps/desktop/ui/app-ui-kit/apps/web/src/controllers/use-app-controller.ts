@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { SessionController } from "../auth/session-controller"
 
 export type PageId =
-  "login" | "dashboard" | "security" | "enrollment" | "preview"
+  "login" | "dashboard" | "security" | "enrollment" | "preview" | "vault"
 export const PAGE_TITLES: Record<PageId, string> = {
   login: "Login",
   dashboard: "Dashboard",
   security: "Security Status",
   enrollment: "Enrollment",
   preview: "Demo Preview",
+  vault: "Password Vault",
 }
 export function useAppController() {
   const navigationGeneration = useRef(0)
@@ -28,17 +29,23 @@ export function useAppController() {
       unsubscribe?.()
     }
   }, [session])
-  const activePage = page === "dashboard" && !session.trusted() ? "login" : page
+  const activePage =
+    ["dashboard", "vault"].includes(page) && !session.trusted() ? "login" : page
   async function navigate(next: string) {
     const generation = ++navigationGeneration.current
-    if (next === "dashboard") {
+    if (next === "dashboard" || next === "vault") {
       const confirmed = await session.refresh()
-      if (generation === navigationGeneration.current) setPage(confirmed ? "dashboard" : "login")
+      if (generation === navigationGeneration.current)
+        setPage(confirmed ? next : "login")
       return
     }
     if (["login", "security", "enrollment", "preview"].includes(next)) {
       const pending = session.getSnapshot()
-      if (next !== "login" && !session.trusted() && (pending.busy || pending.state === "AUTH_PENDING")) {
+      if (
+        next !== "login" &&
+        !session.trusted() &&
+        (pending.busy || pending.state === "AUTH_PENDING")
+      ) {
         void session.run("logout")
       }
       setPage(next as PageId)

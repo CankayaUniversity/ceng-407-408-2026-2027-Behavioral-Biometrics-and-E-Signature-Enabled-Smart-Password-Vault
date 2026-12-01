@@ -17,7 +17,7 @@ React, TypeScript, and the existing shared UI kit.
 - Development-server and local-build startup modes.
 
 Simulator scans are explicitly labeled; no physical fingerprint sensor is used.
-No vault operation is exposed yet. APP-04 remains separate. See the
+APP-04 provides local password vault operations after login. See the
 [APP-03 guide](../../docs/app-03-desktop-login.md) for setup, tests and limits.
 
 ## Architecture Decision
@@ -278,3 +278,31 @@ From `ui/app-ui-kit`, run `npm run test:login` for controller/native bridge test
 and `npm run test:login:desktop` after building for isolated real Electron/backend
 coverage. Set `AEGIS_PYTHON` to a Python environment with backend requirements.
 The smoke test requires a free port 8000 and uses a disposable database/app data.
+
+## APP-04 password vault
+
+Start the backend and built Electron app as above. Complete local device
+enrollment and sign in. Under **Vault**, check the vault status, create a vault
+with a master password, and then unlock it. Add an entry, reveal it on demand,
+edit it, or delete it with confirmation. Leaving Vault, selecting **Lock vault**,
+or signing out clears the view and locks the worker. The next visit requires
+the master password again.
+
+The encrypted file lives in the desktop app's private data directory, with a
+separate file per backend user. Simulator enrollment is memory-only. A new
+registration after app restart receives a new user ID and therefore a separate
+vault. Persisted entries are available after relocking or signing in again as
+the same user while the enrolled simulator is still available.
+
+The native host privately obtains the authenticated APP-03 session binding and
+starts the existing VLT-05 worker. APP-03 credentials never reach the renderer
+through the vault API. Master passwords and entry details travel only via local
+IPC and are excluded from backend requests and application logs. The worker
+checks session validity during vault operations. Remote restrictions are also
+detected by APP-03 polling. Local lock and sign-out invalidate pending replies
+immediately. A write already committed to disk may survive a late restriction.
+
+Run `npm run test:vault` in the UI kit for native checks. Run
+`npm run test:vault:desktop` after the web build for real Electron and backend
+coverage. The latter uses synthetic credentials, a temporary database and
+app directory, with port 8000 free and `AEGIS_PYTHON` set if needed.
