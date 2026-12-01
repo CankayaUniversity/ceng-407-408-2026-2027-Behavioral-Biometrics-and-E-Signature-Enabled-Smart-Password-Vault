@@ -75,7 +75,6 @@ export class ScopedTimingCollector {
 }
 
 export function eligibleCode(code: string) {
-  return /^(Key[A-Z]|Digit[0-9]|Space|BracketLeft|BracketRight|Semicolon|Quote|Slash|Backslash|Comma|Period|Minus|Equal|IntlBackslash|IntlRo|IntlYen)$/.test(
-    code
-  )
+  // A physical code pairs press and release. It is never included in samples.
+  return code !== "" && code !== "Unidentified"
 }

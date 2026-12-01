@@ -1,7 +1,22 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { LiveController } from "../behavior/live-controller"
+import { MIN_CALIBRATION_WINDOWS } from "../behavior/demo-calibration"
+import type { ComparisonGroup } from "../behavior/demo-calibration"
 import { eligibleCode } from "../behavior/timing"
+
+const comparisonLabels: Record<ComparisonGroup, string> = {
+  owner: "Profile owner",
+  guest: "Guest",
+}
+const comparisonGroups = ["owner", "guest"] as const
+
+function median(scores: readonly number[]) {
+  const sorted = [...scores].sort((a, b) => a - b)
+  const lower = Math.floor((sorted.length - 1) / 2)
+  const upper = Math.floor(sorted.length / 2)
+  return (sorted[lower]! + sorted[upper]!) / 2
+}
 
 export function LiveBehaviorPage({
   authenticated,
@@ -38,6 +53,33 @@ export function LiveBehaviorPage({
     if (await controller.command(mode)) area.current?.focus()
   }
   const result = state.result
+  const calibration = state.calibration
+  const demoThreshold = calibration?.threshold
+  const canCalibrate = comparisonGroups.every(
+    (group) => state.comparison[group].length >= MIN_CALIBRATION_WINDOWS
+  )
+  const score = state.lastScore?.verification
+  const recordings = result.enrollment_sessions ?? 0
+  const progress = Math.min(state.observed, 100)
+  const notice = state.enrollmentNotice
+  const enrollmentMessage =
+    notice?.kind === "recorded"
+      ? `Recording ${notice.count} added to your draft profile.`
+      : notice?.kind === "saved"
+        ? "Profile saved. You can start live verification."
+        : notice?.kind === "incomplete"
+          ? "Recording paused before it was added. Start a new recording."
+          : notice?.kind === "low_quality"
+            ? "Too few usable transitions. Start a new recording and type at your normal pace."
+            : notice?.kind === "limit"
+              ? "Recording limit reached. Save your profile to continue."
+              : notice?.kind === "failed"
+                ? "The action could not be completed. Check your session and try again."
+                : notice?.kind === "saving"
+                  ? "Saving your profile…"
+                  : result.model_ready
+                    ? "Your saved profile is ready."
+                    : "Record at least two samples before saving your profile."
   return (
     <section
       className="space-y-5 rounded-xl border border-border p-6"
@@ -72,10 +114,19 @@ export function LiveBehaviorPage({
           }
           onClick={() => void start("enroll")}
         >
-          Start enrollment recording
+          {state.active && state.recordingMode === "enroll"
+            ? "Recording…"
+            : "Start enrollment recording"}
         </Button>
         <Button
-          disabled={!result.authenticated || state.busy || state.active}
+          disabled={
+            !authenticated ||
+            !state.consent ||
+            !result.authenticated ||
+            state.busy ||
+            state.active ||
+            recordings < 2
+          }
           onClick={() => void controller.command("finish")}
         >
           Save profile
@@ -106,11 +157,38 @@ export function LiveBehaviorPage({
           Delete my behavioral profile
         </Button>
       </div>
-      <p>
-        Complete at least two separate enrollment recordings of 100 valid
-        presses each, then save your profile. Enrollment automatically pauses
-        after each full recording. Start verification for a new recording.
-      </p>
+      <section
+        className="space-y-3 rounded-lg border border-border bg-muted/30 p-4"
+        aria-label="Profile enrollment progress"
+      >
+        <h3 className="font-semibold">Profile enrollment</h3>
+        <div role="status" aria-live="polite">
+          <p className="font-medium">
+            {recordings} recordings ready to save · minimum 2
+          </p>
+          {authenticated && <p>{enrollmentMessage}</p>}
+        </div>
+        {state.active && state.recordingMode === "enroll" && (
+          <div className="space-y-1">
+            <p>
+              {progress < 100
+                ? `Recording ${recordings + 1} · ${progress} / 100 valid presses`
+                : "100 presses collected. Checking the recording…"}
+            </p>
+            <progress
+              className="w-full accent-primary"
+              max={100}
+              value={progress}
+              aria-label="Valid presses in this recording"
+            />
+          </div>
+        )}
+        <p className="text-sm text-muted-foreground">
+          After each completed recording, press Start enrollment recording
+          again. Save profile combines the pending recordings into one profile.
+          Only the profile owner should type here.
+        </p>
+      </section>
       <div
         ref={area}
         role="textbox"
@@ -119,34 +197,21 @@ export function LiveBehaviorPage({
         aria-readonly="true"
         className="rounded-lg border border-border p-8 focus:outline-2 focus:outline-primary"
         onBlur={() => controller.interrupt()}
-        onPaste={(event) => {
-          event.preventDefault()
-          controller.interrupt()
-        }}
-        onCompositionStart={() => controller.interrupt()}
+        onPaste={(event) => event.preventDefault()}
         onKeyDown={(event) => {
-          if (event.code === "Tab") return
-          event.preventDefault()
-          if (event.code === "ShiftLeft" || event.code === "ShiftRight") return
-          if (
-            event.ctrlKey ||
-            event.altKey ||
-            event.metaKey ||
-            event.nativeEvent.isComposing ||
-            !eligibleCode(event.code)
-          ) {
-            controller.interrupt()
-            return
+          // Tab keeps its standard keyboard navigation behavior.
+          if (event.code !== "Tab") event.preventDefault()
+          if (eligibleCode(event.code)) {
+            controller.down(event.code, event.timeStamp, event.repeat)
           }
-          controller.down(event.code, performance.now(), event.repeat)
         }}
         onKeyUp={(event) => {
           if (eligibleCode(event.code))
-            controller.up(event.code, performance.now(), event.repeat)
+            controller.up(event.code, event.timeStamp, event.repeat)
         }}
       >
         {state.active
-          ? "Type normally here. Text is neither displayed nor retained."
+          ? "Type here. Editing and modifier keys count when the app receives both press and release. Typed text is not displayed or saved."
           : "Start a recording to enable this area."}
       </div>
       <div role="status" aria-live="polite">
@@ -160,13 +225,7 @@ export function LiveBehaviorPage({
           recordings: {result.enrollment_sessions ?? 0}
         </p>
         <p>Profile: {result.model_ready ? "ready" : "not ready"}</p>
-        {result.verification && (
-          <p>
-            Behavioral observation: {result.verification.reason}; distance{" "}
-            {result.verification.distance?.toFixed(3)}. No access decision.
-          </p>
-        )}
-        {result.quality && (
+        {result.quality && !result.verification && (
           <p>
             Transition coverage:{" "}
             {(result.quality.down_down_coverage * 100).toFixed(0)}% /{" "}
@@ -174,12 +233,173 @@ export function LiveBehaviorPage({
           </p>
         )}
       </div>
+      {authenticated && state.consent && state.lastScore && (
+        <section
+          aria-label="Latest completed verification"
+          className="space-y-2 rounded-lg border border-border p-4"
+        >
+          <h3 className="font-semibold">Latest completed verification</h3>
+          <p>
+            App decision:{" "}
+            {state.lastScore.verification.accepted
+              ? "Match"
+              : "Behavior mismatch"}
+            {" · "}Distance {state.lastScore.verification.distance?.toFixed(3)}
+            {" · "}Threshold {state.lastScore.verification.threshold}
+          </p>
+          {demoThreshold != null && score?.distance != null && (
+            <p className="font-medium">
+              Demo result:{" "}
+              {score.distance <= demoThreshold
+                ? "Within demo threshold"
+                : "Outside demo threshold"}
+              {" · "}Demo threshold {demoThreshold.toFixed(2)}
+            </p>
+          )}
+          {state.lastScore.quality && (
+            <p className="text-sm text-muted-foreground">
+              Transition coverage:{" "}
+              {(state.lastScore.quality.down_down_coverage * 100).toFixed(0)}% /{" "}
+              {(state.lastScore.quality.flight_coverage * 100).toFixed(0)}%
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Lower distance means closer to your profile.
+          </p>
+        </section>
+      )}
+      {authenticated && state.consent && result.model_ready && (
+        <section
+          className="space-y-3 rounded-lg border border-border p-4"
+          aria-label="Score comparison"
+        >
+          <div>
+            <h3 className="font-semibold">Compare two typists</h3>
+            <p className="text-sm text-muted-foreground">
+              {calibration
+                ? "Test round. Record new windows with the same profile."
+                : "Calibration round. Save at least three windows per person to compare their score ranges."}
+            </p>
+          </div>
+          <div className="rounded-md bg-muted/40 p-3 text-sm">
+            <p className="font-medium">Practice passage</p>
+            <p>
+              The morning was cool and quiet. We walked down the street, stopped
+              for coffee, and watched the city wake up around us.
+            </p>
+            <p className="text-muted-foreground">
+              Both typists use this passage at their normal pace. After the
+              score appears, pause and save it under the person who typed.
+            </p>
+          </div>
+          {calibration && (
+            <div
+              className="rounded-md border border-border p-3 text-sm"
+              role="status"
+            >
+              <p>
+                Calibration distances · Owner{" "}
+                {calibration.scores.owner
+                  .map((value) => value.toFixed(2))
+                  .join(", ")}{" "}
+                · Guest{" "}
+                {calibration.scores.guest
+                  .map((value) => value.toFixed(2))
+                  .join(", ")}
+              </p>
+              <p>
+                {demoThreshold == null
+                  ? "These ranges did not separate in the expected direction. Compare the new distances without a demo threshold."
+                  : `Frozen demo threshold: ${demoThreshold.toFixed(2)}. The app decision still uses its existing threshold.`}
+              </p>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {comparisonGroups.map((group) => (
+              <Button
+                key={group}
+                variant="outline"
+                disabled={
+                  !state.lastScore ||
+                  state.scoreSaved ||
+                  state.comparison[group].length >= 10
+                }
+                onClick={() => controller.saveScore(group)}
+              >
+                Save as {comparisonLabels[group].toLowerCase()}
+              </Button>
+            ))}
+            {!calibration && (
+              <Button
+                disabled={!canCalibrate || state.active || state.busy}
+                onClick={() => controller.beginDemoTest()}
+              >
+                Finish calibration and start test
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              onClick={() => controller.clearComparison()}
+            >
+              Clear scores
+            </Button>
+          </div>
+          <table className="w-full table-fixed text-left text-sm">
+            <thead>
+              <tr>
+                {comparisonGroups.map((group) => (
+                  <th key={group} scope="col" className="py-2">
+                    {comparisonLabels[group]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                {comparisonGroups.map((group) => {
+                  const scores = state.comparison[group]
+                  return (
+                    <td key={group} className="pr-3 align-top">
+                      {scores.length ? (
+                        <>
+                          <p className="break-words">
+                            {scores
+                              .map((score) => score.toFixed(2))
+                              .join(" · ")}
+                          </p>
+                          <p className="font-medium">
+                            Median {median(scores).toFixed(2)} ({scores.length}{" "}
+                            {scores.length === 1 ? "window" : "windows"})
+                          </p>
+                          {demoThreshold != null && (
+                            <p>
+                              {
+                                scores.filter((value) => value <= demoThreshold)
+                                  .length
+                              }{" "}
+                              / {scores.length} within demo threshold
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-muted-foreground">
+                          No saved windows
+                        </p>
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      )}
       <p className="text-sm text-muted-foreground">
-        Leaving the area, switching windows, shortcuts or composition pause
-        collection and clear an incomplete window. Leaving this page pauses
-        collection; application sign-out is separate. Only profile summaries are
-        saved locally. The current comparison threshold is uncalibrated and is
-        not a confidence percentage.
+        Moving focus away from the practice area pauses collection and clears an
+        incomplete window. Leaving this page pauses collection; application
+        sign-out is separate. Only profile summaries are saved locally. The
+        current comparison threshold is uncalibrated and is not a confidence
+        percentage.
       </p>
     </section>
   )

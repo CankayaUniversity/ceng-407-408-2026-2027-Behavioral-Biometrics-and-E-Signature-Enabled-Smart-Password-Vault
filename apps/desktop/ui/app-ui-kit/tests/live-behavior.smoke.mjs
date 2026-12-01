@@ -126,13 +126,21 @@ try {
   await panel.getByRole("checkbox").check()
   const area = panel.getByRole("textbox", { name: "Timing practice area" })
   async function typeWindow() {
-    for (let i = 0; i < 100; i++)
+    for (const key of ["Enter", "Backspace", "Delete", "Shift+Digit2"]) {
+      await page.keyboard.press(key, { delay: 20 })
+    }
+    const counter = panel.getByText(/Valid presses in this recording: \d+/)
+    assert.match(
+      await counter.innerText(),
+      /Valid presses in this recording: 5;/
+    )
+    for (let i = 0; i < 95; i++)
       await page.keyboard.press(i % 2 ? "a" : "b", { delay: 12 })
     // The collector intentionally drops zero-duration/repeated/lost events.
     // Complete a valid 100-press window rather than assuming every OS event qualifies.
     for (let retry = 0; retry < 5; retry++) {
       const count = Number(
-        (await panel.getByRole("status").innerText()).match(
+        (await counter.innerText()).match(
           /Valid presses in this recording: (\d+)/
         )?.[1]
       )
@@ -167,11 +175,11 @@ try {
   await panel.getByRole("button", { name: "Start live verification" }).click()
   await area.focus()
   await typeWindow()
-  await panel
-    .getByRole("status")
-    .filter({ hasText: "Behavioral observation:" })
-    .waitFor()
-  assert.match(await panel.getByRole("status").innerText(), /distance \d/)
+  const score = panel.getByRole("region", {
+    name: "Latest completed verification",
+  })
+  await score.waitFor()
+  assert.match(await score.innerText(), /Distance \d/)
   await page.screenshot({
     path: path.join(temporary, "live-verification.png"),
     fullPage: true,
@@ -182,6 +190,19 @@ try {
     .getByRole("status")
     .filter({ hasText: "collection: paused" })
     .waitFor()
+  assert.match(await score.innerText(), /Distance \d/)
+  const comparison = panel.getByRole("region", { name: "Score comparison" })
+  await comparison
+    .getByRole("button", { name: "Save as profile owner" })
+    .click()
+  await comparison.getByText(/Median .*1 window/).waitFor()
+  if (
+    !(await comparison
+      .getByRole("button", { name: "Save as guest" })
+      .isDisabled())
+  ) {
+    throw new Error("A window must not be saved twice")
+  }
   await panel
     .getByRole("button", { name: "Delete my behavioral profile" })
     .click()

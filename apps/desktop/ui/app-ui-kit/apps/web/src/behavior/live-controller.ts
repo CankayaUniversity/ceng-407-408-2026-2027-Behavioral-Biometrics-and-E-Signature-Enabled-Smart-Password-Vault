@@ -1,5 +1,11 @@
 import { ScopedTimingCollector } from "./timing.ts"
 import type { TimingSample } from "./timing.ts"
+import { calibrateDemo } from "./demo-calibration.ts"
+import type {
+  ComparisonGroup,
+  DemoCalibration,
+  DemoScores,
+} from "./demo-calibration.ts"
 
 export type LiveResult = {
   status: string
@@ -32,12 +38,25 @@ declare global {
     liveBehavior?: LiveAPI
   }
 }
+type EnrollmentNotice =
+  | { kind: "recorded" | "saved"; count: number }
+  | { kind: "saving" | "incomplete" | "low_quality" | "limit" | "failed" }
+
 type Snapshot = {
   consent: boolean
   busy: boolean
   active: boolean
   observed: number
+  enrollmentNotice: EnrollmentNotice | null
+  recordingMode: "enroll" | "verify" | null
   result: LiveResult
+  comparison: DemoScores
+  calibration: DemoCalibration | null
+  scoreSaved: boolean
+  lastScore: {
+    verification: NonNullable<LiveResult["verification"]>
+    quality: LiveResult["quality"]
+  } | null
 }
 
 export class LiveController {
@@ -46,7 +65,13 @@ export class LiveController {
     busy: false,
     active: false,
     observed: 0,
+    enrollmentNotice: null,
+    recordingMode: null,
     result: { status: "session_required" },
+    lastScore: null,
+    comparison: { owner: [], guest: [] },
+    calibration: null,
+    scoreSaved: false,
   }
   private listeners = new Set<() => void>()
   private timing = new ScopedTimingCollector()
@@ -80,13 +105,66 @@ export class LiveController {
     this.update({ consent })
     if (!consent) void this.command("logout")
   }
+  clearComparison() {
+    this.update({
+      comparison: { owner: [], guest: [] },
+      calibration: null,
+      lastScore: null,
+      scoreSaved: false,
+    })
+  }
+  beginDemoTest() {
+    const { active, calibration, comparison, consent, result } = this.state
+    if (
+      active ||
+      calibration ||
+      !consent ||
+      !result.authenticated ||
+      !result.model_ready
+    )
+      return
+    const next = calibrateDemo(comparison)
+    if (!next) return
+    // Calibration windows cannot be counted again as test evidence.
+    this.update({
+      calibration: next,
+      comparison: { owner: [], guest: [] },
+      lastScore: null,
+      scoreSaved: false,
+    })
+  }
+  saveScore(group: ComparisonGroup) {
+    const { consent, result, lastScore, scoreSaved, comparison } = this.state
+    const distance = lastScore?.verification.distance
+    if (
+      !consent ||
+      !result.authenticated ||
+      !result.model_ready ||
+      scoreSaved ||
+      distance == null ||
+      !Number.isFinite(distance) ||
+      comparison[group].length >= 10
+    )
+      return
+    this.update({
+      comparison: { ...comparison, [group]: [...comparison[group], distance] },
+      scoreSaved: true,
+    })
+  }
   async command(
     action:
       "login" | "pause" | "finish" | "logout" | "delete" | "enroll" | "verify",
     scanSuccess = true
   ) {
     const generation = ++this.generation
+    const previous = this.state
     this.reset()
+    if (action === "finish")
+      this.update({ enrollmentNotice: { kind: "saving" } })
+    if (action === "enroll" || action === "logout" || action === "delete")
+      this.update({ enrollmentNotice: null })
+    if (action !== "pause") this.update({ lastScore: null, scoreSaved: false })
+    if (action !== "pause" && action !== "verify") this.clearComparison()
     if (!this.api) {
       this.update({ result: { status: "desktop_bridge_unavailable" } })
       return false
@@ -118,8 +196,33 @@ export class LiveController {
                   ? await this.api.deleteProfile()
                   : await this.api.start(action, this.state.consent)
       if (generation !== this.generation) return false
+      if (!result.authenticated || !result.model_ready) this.clearComparison()
+      let enrollmentNotice = this.state.enrollmentNotice
+      if (action === "finish") {
+        enrollmentNotice =
+          result.status === "ready" && result.model_ready
+            ? { kind: "saved", count: previous.result.enrollment_sessions ?? 0 }
+            : { kind: "failed" }
+      } else if (
+        action === "pause" &&
+        previous.active &&
+        previous.recordingMode === "enroll"
+      ) {
+        enrollmentNotice = { kind: "incomplete" }
+      } else if (action === "enroll" && !result.capture_active) {
+        enrollmentNotice = { kind: "failed" }
+      }
       this.update({
+        enrollmentNotice,
+        recordingMode:
+          result.capture_active && (action === "enroll" || action === "verify")
+            ? action
+            : null,
         result,
+        lastScore:
+          result.authenticated && result.model_ready
+            ? this.state.lastScore
+            : null,
         busy: false,
         active: result.capture_active === true,
         observed:
@@ -128,12 +231,19 @@ export class LiveController {
       })
       return result.capture_active === true
     } catch {
-      if (generation === this.generation)
+      if (generation === this.generation) {
+        this.clearComparison()
         this.update({
           busy: false,
           active: false,
+          enrollmentNotice:
+            action === "enroll" || action === "finish"
+              ? { kind: "failed" }
+              : this.state.enrollmentNotice,
           result: { status: "bridge_error" },
+          lastScore: null,
         })
+      }
       return false
     }
   }
@@ -173,11 +283,47 @@ export class LiveController {
       this.buffer = result.buffered_samples ?? 0
       const active = result.capture_active === true
       if (!active) this.reset()
-      this.update({ result, active })
+      const verification = result.verification
+      let lastScore = this.state.lastScore
+      let scoreSaved = this.state.scoreSaved
+      if (!result.authenticated || !result.model_ready || !this.state.consent) {
+        lastScore = null
+        this.clearComparison()
+      } else if (
+        verification &&
+        verification.distance !== null &&
+        verification.threshold !== null
+      ) {
+        lastScore = { verification, quality: result.quality }
+        scoreSaved = false
+      }
+      let enrollmentNotice = this.state.enrollmentNotice
+      if (batch && this.state.recordingMode === "enroll") {
+        if (result.status === "enrollment_recorded")
+          enrollmentNotice = {
+            kind: "recorded",
+            count: result.enrollment_sessions ?? 0,
+          }
+        else if (result.status === "insufficient_coverage")
+          enrollmentNotice = { kind: "low_quality" }
+        else if (result.status === "enrollment_limit")
+          enrollmentNotice = { kind: "limit" }
+        else if (!active) enrollmentNotice = { kind: "failed" }
+      }
+      if (!result.authenticated) enrollmentNotice = null
+      this.update({
+        result,
+        active,
+        lastScore,
+        scoreSaved,
+        enrollmentNotice,
+        recordingMode: active ? this.state.recordingMode : null,
+      })
     } catch {
       if (generation === this.generation) {
         this.reset()
-        this.update({ result: { status: "bridge_error" } })
+        this.clearComparison()
+        this.update({ result: { status: "bridge_error" }, lastScore: null })
       }
     } finally {
       this.sending = false

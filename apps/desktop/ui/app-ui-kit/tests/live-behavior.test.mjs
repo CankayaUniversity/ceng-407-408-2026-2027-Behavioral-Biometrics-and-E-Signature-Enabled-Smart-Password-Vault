@@ -40,12 +40,16 @@ test("autorepeat, lost releases, long gaps and interruption cannot fabricate tra
   assert.equal(eligibleCode("KeyA"), true)
   for (const code of [
     "Backspace",
+    "Delete",
     "Enter",
-    "ControlLeft",
+    "AltLeft",
+    "Digit2",
     "F1",
-    "secret password",
-  ])
-    assert.equal(eligibleCode(code), false)
+  ]) {
+    assert.equal(eligibleCode(code), true)
+  }
+  assert.equal(eligibleCode(""), false)
+  assert.equal(eligibleCode("Unidentified"), false)
 })
 
 const ready = {
@@ -151,4 +155,200 @@ test("native bridge disables capture immediately, serializes pause and discards 
   await stopped
   assert.deepEqual(commands, ["live_start", "live_samples", "live_logout"])
   assert.equal(bridge.active, false)
+})
+
+test("completed score survives partial input, status polls and pause until the next recording", async () => {
+  const verification = {
+    accepted: true,
+    reason: "match",
+    distance: 1.25,
+    threshold: 3,
+  }
+  let scored = false
+  let active = true
+  const controller = new LiveController(
+    api({
+      samples: async () => {
+        const result = {
+          ...ready,
+          capture_active: true,
+          verification: scored ? null : verification,
+        }
+        scored = true
+        return result
+      },
+      status: async () => ({ ...ready, capture_active: active }),
+      pause: async () => {
+        active = false
+        return { ...ready, status: "paused" }
+      },
+    })
+  )
+  controller.setConsent(true)
+  await controller.command("verify")
+  for (const at of [10, 100]) {
+    controller.down("KeyA", at, false)
+    controller.up("KeyA", at + 50, false)
+    await controller.tick()
+    assert.deepEqual(
+      controller.getSnapshot().lastScore?.verification,
+      verification
+    )
+  }
+  for (let i = 0; i < 10; i++) await controller.tick()
+  assert.deepEqual(
+    controller.getSnapshot().lastScore?.verification,
+    verification
+  )
+  await controller.command("pause")
+  assert.deepEqual(
+    controller.getSnapshot().lastScore?.verification,
+    verification
+  )
+  await controller.command("verify")
+  assert.equal(controller.getSnapshot().lastScore, null)
+})
+
+test("two typists can save one score each across recordings and comparison clears on withdrawal", async () => {
+  let distance = 7
+  const controller = new LiveController(
+    api({
+      samples: async () => ({
+        ...ready,
+        capture_active: true,
+        verification: {
+          accepted: false,
+          reason: "behavior_mismatch",
+          distance,
+          threshold: 3,
+        },
+      }),
+    })
+  )
+  controller.setConsent(true)
+  for (const group of ["owner", "guest"]) {
+    await controller.command("verify")
+    controller.down("KeyA", 10, false)
+    controller.up("KeyA", 70, false)
+    await controller.tick()
+    await controller.command("pause")
+    controller.saveScore(group)
+    controller.saveScore(group)
+    distance = 60
+  }
+  assert.deepEqual(controller.getSnapshot().comparison, {
+    owner: [7],
+    guest: [60],
+  })
+  controller.setConsent(false)
+  assert.deepEqual(controller.getSnapshot().comparison, {
+    owner: [],
+    guest: [],
+  })
+})
+
+test("demo calibration freezes the separator and tests only new windows", async () => {
+  const { calibrateDemo } =
+    await import("../apps/web/src/behavior/demo-calibration.ts")
+  assert.equal(calibrateDemo({ owner: [1, 2], guest: [5, 6, 7] }), null)
+  assert.equal(
+    calibrateDemo({ owner: [1, 2, 7], guest: [5, 6, 7] }).threshold,
+    null
+  )
+  let distance = 0
+  const controller = new LiveController(
+    api({
+      samples: async () => ({
+        ...ready,
+        capture_active: true,
+        verification: {
+          accepted: false,
+          reason: "behavior_mismatch",
+          distance,
+          threshold: 3,
+        },
+      }),
+    })
+  )
+  controller.setConsent(true)
+  async function record(group, value) {
+    distance = value
+    await controller.command("verify")
+    controller.down("KeyA", 10, false)
+    controller.up("KeyA", 70, false)
+    await controller.tick()
+    await controller.command("pause")
+    controller.saveScore(group)
+  }
+  for (const value of [7, 10, 20]) await record("owner", value)
+  for (const value of [40, 50, 60]) await record("guest", value)
+  controller.beginDemoTest()
+  assert.equal(controller.getSnapshot().calibration.threshold, 30)
+  assert.deepEqual(controller.getSnapshot().comparison, {
+    owner: [],
+    guest: [],
+  })
+  assert.equal(controller.getSnapshot().lastScore, null)
+  await record("guest", 15)
+  assert.equal(controller.getSnapshot().calibration.threshold, 30)
+  assert.deepEqual(controller.getSnapshot().comparison.guest, [15])
+  assert.equal(controller.getSnapshot().lastScore.verification.threshold, 3)
+})
+
+test("enrollment and profile confirmations survive ordinary status checks", async () => {
+  let saved = false
+  const pending = { ...ready, model_ready: false, enrollment_sessions: 2 }
+  const controller = new LiveController(
+    api({
+      samples: async () => ({ ...pending, status: "enrollment_recorded" }),
+      status: async () => (saved ? ready : pending),
+      finish: async () => {
+        saved = true
+        return ready
+      },
+    })
+  )
+  controller.setConsent(true)
+  await controller.command("enroll")
+  controller.down("KeyA", 10, false)
+  controller.up("KeyA", 70, false)
+  await controller.tick()
+  for (let i = 0; i < 10; i++) await controller.tick()
+  assert.deepEqual(controller.getSnapshot().enrollmentNotice, {
+    kind: "recorded",
+    count: 2,
+  })
+  await controller.command("finish")
+  for (let i = 0; i < 10; i++) await controller.tick()
+  assert.deepEqual(controller.getSnapshot().enrollmentNotice, {
+    kind: "saved",
+    count: 2,
+  })
+})
+
+test("editing keys and symbol modifiers emit timing samples in one uninterrupted recording", async () => {
+  const controller = new LiveController(
+    api({
+      samples: async (samples) => {
+        assert.equal(samples.length, 6)
+        assert.ok(samples.every((sample) => Object.keys(sample).length === 3))
+        return {
+          ...ready,
+          capture_active: true,
+          buffered_samples: samples.length,
+        }
+      },
+    })
+  )
+  controller.setConsent(true)
+  await controller.command("enroll")
+  const keys = ["KeyA", "Enter", "Backspace", "Delete", "ShiftLeft", "Digit2"]
+  for (const [index, code] of keys.entries()) {
+    const down = 100 * index
+    if (eligibleCode(code)) controller.down(code, down, false)
+    if (eligibleCode(code)) controller.up(code, down + 42, false)
+  }
+  await controller.tick()
+  assert.equal(controller.getSnapshot().observed, 6)
+  assert.equal(controller.getSnapshot().active, true)
 })

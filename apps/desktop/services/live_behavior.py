@@ -83,7 +83,7 @@ class LiveBehaviorSession:
             result = self.service.ingest(data.get("samples"))
             # Each enrollment recording contributes one complete window. A new
             # explicit recording gets a fresh ID; partial recordings never join.
-            if result["status"] == "enrollment_recorded":
+            if self.service.mode == "enroll" and result["status"] in {"enrollment_recorded", "insufficient_coverage"}:
                 self.service.pause()
             return self.result(observation=result)
         self.service.pause()
