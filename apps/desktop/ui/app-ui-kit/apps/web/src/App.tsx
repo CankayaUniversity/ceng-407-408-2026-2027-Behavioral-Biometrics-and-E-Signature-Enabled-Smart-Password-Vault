@@ -5,7 +5,6 @@ import {
   ShieldCheck,
   UserPlus,
 } from "lucide-react"
-import { LayoutDashboard, LogIn, ShieldCheck, UserPlus } from "lucide-react"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Navigation } from "@workspace/ui/components/navigation"
@@ -74,7 +73,6 @@ export function App() {
           <p className="text-xs leading-5 text-muted-foreground">
             Sign in with your enrolled simulator. Behavioral verification uses
             the same session. Open Vault to manage local credentials.
-            the same session. Vault access remains unavailable.
           </p>
         </div>
       </aside>
