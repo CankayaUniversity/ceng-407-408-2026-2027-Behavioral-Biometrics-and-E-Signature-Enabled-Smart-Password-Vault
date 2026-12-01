@@ -1,6 +1,6 @@
 import { LiveBehaviorPage } from "./live-behavior-page"
 import { BehaviorPage } from "./behavior-page"
-import { Button } from "@workspace/ui/components/button"
+import type { AuthSnapshot } from "../auth/session-controller"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Card,
@@ -10,51 +10,11 @@ import {
   CardTitle,
 } from "@workspace/ui/components/card"
 
-type LoginPageProps = {
-  onPreview: () => void
-  onEnroll: () => void
-  onSecurity: () => void
-}
-
-export function LoginPage({ onPreview, onEnroll, onSecurity }: LoginPageProps) {
-  return (
-    <div className="mx-auto w-full max-w-lg py-12">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Welcome to Aegis Vault</h2>
-          </CardTitle>
-          <CardDescription>
-            Your behavioral authentication and password vault workspace.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent>
-          <p className="text-sm leading-6 text-muted-foreground">
-            Complete enrollment, then open behavioral verification to sign in
-            with your enrolled simulator and record timing in the practice area.
-          </p>
-
-          <Button onClick={onEnroll}>Create user and enroll device</Button>
-          <Button onClick={onSecurity}>Open behavioral verification</Button>
-          <Button variant="outline" onClick={onPreview}>
-            Explore demo workspace
-          </Button>
-
-          <p className="text-xs text-muted-foreground">
-            This action does not authenticate a user or unlock a vault.
-          </p>
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
-
 const dashboardCards = [
   {
     title: "Session",
-    status: "Not authenticated",
-    description: "No authentication service is connected.",
+    status: "Preview only",
+    description: "A fresh signed device login is required.",
   },
   {
     title: "Password vault",
@@ -73,39 +33,67 @@ const dashboardCards = [
   },
 ]
 
-export function DashboardPage() {
+export function DashboardPage({ auth }: { auth?: AuthSnapshot }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Workspace overview. These are interface placeholders,
-        not live security measurements.
+        {auth?.authenticated
+          ? "Signed-in workspace. Password vault integration remains unavailable."
+          : "Demo preview only. No authentication or credential access is provided."}
       </p>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {dashboardCards.map((item) => (
-          <Card key={item.title}>
-            <CardHeader>
-              <CardTitle>
-                <h2>{item.title}</h2>
-              </CardTitle>
-              <CardDescription>{item.description}</CardDescription>
-            </CardHeader>
+        {dashboardCards.map((original) => {
+          const item =
+            auth?.authenticated && original.title === "Session"
+              ? {
+                  ...original,
+                  status: auth.state,
+                  description:
+                    "Confirmed through the private backend session credential.",
+                }
+              : auth?.device_ready && original.title === "Fingerprint device"
+                ? {
+                    ...original,
+                    status: "Enrolled simulator",
+                    description:
+                      "Simulated fingerprint device; no real sensor.",
+                  }
+                : original
+          return (
+            <Card key={item.title}>
+              <CardHeader>
+                <CardTitle>
+                  <h2>{item.title}</h2>
+                </CardTitle>
+                <CardDescription>{item.description}</CardDescription>
+              </CardHeader>
 
-            <CardContent>
-              <Badge variant="outline">{item.status}</Badge>
-            </CardContent>
-          </Card>
-        ))}
+              <CardContent>
+                <Badge variant="outline">{item.status}</Badge>
+              </CardContent>
+            </Card>
+          )
+        })}
       </div>
     </div>
   )
 }
 
-export function SecurityStatusPage() {
+export function SecurityStatusPage({
+  authenticated,
+}: {
+  authenticated: boolean
+}) {
   return (
     <div className="space-y-6">
-      <LiveBehaviorPage />
-      <details><summary className="cursor-pointer">Synthetic playback demonstration</summary><BehaviorPage /></details>
+      <LiveBehaviorPage authenticated={authenticated} />
+      <details>
+        <summary className="cursor-pointer">
+          Synthetic playback demonstration
+        </summary>
+        <BehaviorPage />
+      </details>
       <Card>
         <CardHeader>
           <CardTitle>

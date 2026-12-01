@@ -1,6 +1,8 @@
 # AI-05 — real-time behavioral verification
 
-Updated: 2026-11-30. Branch: `feature/AI-05-realtime-verification`.
+Updated: 2026-11-30. APP-03 follow-up: login now lives on the Login page and
+uses a shared private desktop session; see [APP-03](app-03-desktop-login.md).
+ Branch: `feature/AI-05-realtime-verification`.
 Continuation base: `715c73a` (fetched main, including the original AI-05 PR #80,
 DEV-09 simulator continuity, VLT-04 and SEC-06). The original playback commit is
 `5984211`. The branch was clean before a fast-forward to this base. No existing
@@ -29,7 +31,7 @@ Python process, so it reuses the actual enrolled simulator instance and DEV-09's
 challenge signing. Sign-in issues a backend login challenge, signs it using the
 enrolled device and submits the signature to `/v1/auth/verify`. A failed scan,
 wrong device, expired challenge or missing enrollment never enables collection.
-The sign-in control explicitly labels the successful finger scan as simulated.
+The Login page explicitly labels successful/failed finger scans as simulated.
 
 The session's user ID, session ID, bearer token, simulator keys and profile path
 stay in Python for the live flow. Live commands do not accept or return those
@@ -92,8 +94,9 @@ Profile derivatives are biometric data and remain local. Python reference
 clearing does not guarantee memory erasure or deletion of backups.
 
 Pause clears partial input while retaining complete pending enrollment vectors.
-Consent withdrawal and leaving Security Status stop collection, clear pending
-enrollment and sign out. Logout clears local credentials before attempting
+Consent withdrawal stops collection, clears pending enrollment and signs out.
+With APP-03, leaving Security Status pauses collection while preserving the shared
+application session; use application sign-out to terminate that session. Logout clears local credentials before attempting
 backend revocation; failed revocation is reported as
 `stopped_revoke_unconfirmed`, with local collection still disabled. EOF/graceful
 worker termination also attempts logout; forced process termination cannot
@@ -131,7 +134,8 @@ Set `AEGIS_PYTHON` to the backend-capable Python executable if the repository's
 `.venv` lacks its dependencies. Then:
 
 1. Complete **Enrollment** using the local service, not the UI mock service.
-2. Open **Security Status** and select **Sign in with enrolled simulator**.
+2. Open **Login**, select **Begin sign-in**, then **Simulate successful finger scan**.
+   After the dashboard opens, navigate to **Security Status**.
 3. Consent, start an enrollment recording and type normally in the practice area
    until 100 valid presses complete. No text is displayed. Repeat for a second
    recording, then **Save profile**.

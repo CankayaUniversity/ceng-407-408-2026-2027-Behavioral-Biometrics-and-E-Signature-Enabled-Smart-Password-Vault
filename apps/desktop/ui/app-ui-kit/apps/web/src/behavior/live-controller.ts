@@ -184,6 +184,6 @@ export class LiveController {
     }
   }
   close() {
-    void this.command("logout")
+    void this.command("pause")
   }
 }

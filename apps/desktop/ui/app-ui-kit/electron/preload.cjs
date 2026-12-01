@@ -23,3 +23,15 @@ contextBridge.exposeInMainWorld("liveBehavior", {
   logout: () => ipcRenderer.invoke("live-behavior:logout"),
   deleteProfile: () => ipcRenderer.invoke("live-behavior:delete"),
 })
+
+contextBridge.exposeInMainWorld("desktopAuth", {
+  begin: () => ipcRenderer.invoke("auth:begin"),
+  complete: scanSuccess => ipcRenderer.invoke("auth:complete", { scanSuccess }),
+  status: () => ipcRenderer.invoke("auth:status"),
+  logout: () => ipcRenderer.invoke("auth:logout"),
+  onInvalidated: callback => {
+    const listener = () => callback();
+    ipcRenderer.on("auth:invalidated", listener);
+    return () => ipcRenderer.removeListener("auth:invalidated", listener);
+  },
+})

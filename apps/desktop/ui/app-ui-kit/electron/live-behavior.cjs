@@ -4,6 +4,8 @@ class LiveBehaviorBridge {
     this.enrollment = enrollment
     this.generation = 0
     this.active = false
+    this.authenticated = false
+    this.onSessionLost = () => {}
     this.pending = 0
     this.tail = Promise.resolve()
   }
@@ -14,6 +16,10 @@ class LiveBehaviorBridge {
   call(command, data) {
     if (
       ![
+        "auth-begin",
+        "auth-complete",
+        "auth-status",
+        "auth-logout",
         "login",
         "status",
         "start",
@@ -28,26 +34,52 @@ class LiveBehaviorBridge {
     }
     if (command === "samples" && !this.active)
       return Promise.resolve({ status: "paused", capture_active: false })
-    if (["samples", "status"].includes(command) && this.pending)
+    if (["samples", "status", "auth-status"].includes(command) && this.pending)
       return Promise.resolve({ status: "busy" })
-    if (!["samples", "status"].includes(command)) this.stop()
+    if (!["samples", "status", "auth-status"].includes(command)) this.stop()
+    const terminal = command === "auth-logout" || command === "logout"
     const generation = this.generation
     this.pending++
     const task = this.tail
       .then(async () => {
-        if (generation !== this.generation)
+        if (generation !== this.generation && !terminal)
           return { status: "cancelled", capture_active: false }
-        const result = await this.enrollment.call(`live_${command}`, data)
-        if (generation !== this.generation)
+        const result = await this.enrollment.call(
+          command.startsWith("auth-")
+            ? command.replace("auth-", "auth_")
+            : `live_${command}`,
+          data
+        )
+        if (generation !== this.generation && !terminal)
           return { status: "cancelled", capture_active: false }
         if (result.error) {
           this.active = false
+          if (command.startsWith("auth-") && result.error !== "BUSY") {
+            return {
+              schema_version: 1,
+              state: "SIGNED_OUT",
+              authenticated: false,
+              reason: "RE_ENROLLMENT_REQUIRED",
+              device_ready: false,
+              expires_at: null,
+              mode: "simulator",
+            }
+          }
           return {
             status: result.error === "BUSY" ? "busy" : "re_enrollment_required",
             capture_active: false,
           }
         }
-        this.active = result.capture_active === true
+        if (generation === this.generation) {
+          if (typeof result.authenticated === "boolean") {
+            const lost = this.authenticated && !result.authenticated
+            this.authenticated = result.authenticated
+            if (lost && !command.startsWith("auth-")) this.onSessionLost()
+          }
+          if ("capture_active" in result)
+            this.active = result.capture_active === true
+          if (result.authenticated === false) this.active = false
+        }
         return result
       })
       .catch(() => {

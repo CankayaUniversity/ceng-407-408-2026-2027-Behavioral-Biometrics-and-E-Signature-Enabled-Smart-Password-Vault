@@ -1,0 +1,132 @@
+import { Button } from "@workspace/ui/components/button"
+import type { AuthSnapshot } from "../auth/session-controller"
+import { SessionController } from "../auth/session-controller"
+
+const messages: Record<string, string> = {
+  SESSION_INVALIDATED:
+    "Your session or device connection changed. Sign in again, or enroll the device if it is unavailable.",
+  RE_ENROLLMENT_REQUIRED:
+    "Complete local user and device enrollment in this app session before signing in.",
+  SCAN_REJECTED:
+    "The simulated finger scan failed. Start a new sign-in attempt.",
+  REPLAY_REJECTED: "This attempt has already been used. Start a fresh sign-in.",
+  DEVICE_MISMATCH:
+    "The response belongs to another device. Sign-in was rejected.",
+  CHALLENGE_EXPIRED: "The sign-in attempt expired. Start a new attempt.",
+  SESSION_EXPIRED: "Your session expired. Sign in again.",
+  SESSION_REJECTED: "Your session is no longer accepted. Sign in again.",
+  SESSION_RESTRICTED:
+    "Your session is restricted. Protected views are unavailable.",
+  BACKEND_UNAVAILABLE:
+    "The local backend is unavailable. Check that it is running, then start a new attempt.",
+  BRIDGE_UNAVAILABLE:
+    "The desktop connection is unavailable. Open the desktop app and check its Python setup.",
+  OUTCOME_UNKNOWN:
+    "The result could not be confirmed. You remain signed out; start a fresh attempt when the connection is available.",
+  REVOKE_UNCONFIRMED:
+    "Signed out locally. The server could not confirm revocation; this app discarded its session credential.",
+}
+export function LoginPage({
+  auth,
+  session,
+  onEnroll,
+  onPreview,
+  onSignedIn,
+}: {
+  auth: AuthSnapshot
+  session: SessionController
+  onEnroll: () => void
+  onPreview: () => void
+  onSignedIn: () => void
+}) {
+  async function complete(success: boolean) {
+    if (await session.run("complete", success)) onSignedIn()
+  }
+  return (
+    <section
+      className="mx-auto max-w-2xl space-y-5 rounded-xl border border-border p-6"
+      aria-label="Desktop sign-in"
+    >
+      <h2 className="text-xl font-semibold">Sign in to Aegis Vault</h2>
+      <p>
+        Use the simulator device enrolled in this app session. This is a
+        simulated fingerprint scan; the backend still verifies a fresh signed
+        response. Signing in does not unlock a password vault.
+      </p>
+      <div role="status" aria-live="polite">
+        <p>Authentication: {auth.state}</p>
+        {auth.busy && (
+          <p>
+            {auth.phase === "requesting"
+              ? "Requesting a new sign-in attempt…"
+              : auth.phase === "verifying"
+                ? "Verifying signed device response…"
+                : "Signing out…"}
+          </p>
+        )}
+        <p>
+          {auth.device_ready
+            ? "Enrolled simulator ready."
+            : "No enrolled simulator is available."}
+        </p>
+        {auth.expires_at && (
+          <p>
+            {auth.state === "AUTH_PENDING" ? "Attempt" : "Session"} expires:{" "}
+            {new Date(auth.expires_at).toLocaleTimeString()}
+          </p>
+        )}
+        {messages[auth.reason] && <p>{messages[auth.reason]}</p>}
+        {["FAILED", "UNAVAILABLE"].includes(auth.state) &&
+          !messages[auth.reason] && (
+            <p>
+              Sign-in could not be confirmed. Start a fresh attempt or check
+              local enrollment.
+            </p>
+          )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          disabled={
+            auth.busy || auth.state === "AUTH_PENDING" || auth.authenticated
+          }
+          onClick={() => void session.run("begin")}
+        >
+          Begin sign-in
+        </Button>
+        {auth.state === "AUTH_PENDING" && (
+          <>
+            <Button disabled={auth.busy} onClick={() => void complete(true)}>
+              Simulate successful finger scan
+            </Button>
+            <Button
+              variant="outline"
+              disabled={auth.busy}
+              onClick={() => void complete(false)}
+            >
+              Simulate failed finger scan
+            </Button>
+          </>
+        )}
+        {(auth.busy || auth.state === "AUTH_PENDING" || auth.authenticated) && (
+          <Button variant="outline" onClick={() => void session.run("logout")}>
+            {auth.authenticated ? "Sign out" : "Cancel sign-in"}
+          </Button>
+        )}
+        <Button variant="outline" onClick={onEnroll}>
+          Create user and enroll device
+        </Button>
+        <Button variant="outline" onClick={onPreview}>
+          Explore demo workspace
+        </Button>
+        {auth.authenticated && (
+          <Button onClick={onSignedIn}>Open dashboard</Button>
+        )}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Demo navigation creates no session. Simulator keys stay in memory;
+        restarting or cancelling device enrollment requires enrollment again.
+        Failed attempts cannot open the dashboard.
+      </p>
+    </section>
+  )
+}
