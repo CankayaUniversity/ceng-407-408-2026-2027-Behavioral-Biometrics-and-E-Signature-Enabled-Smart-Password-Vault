@@ -240,3 +240,74 @@ The following decisions require confirmation before implementation:
 - DEV-08: Connect the simulator to the backend.
 - DEV-10: Support fresh re-authentication challenges.
 - DEV-14: Test forged responses, replay attacks, and device mismatches.
+
+
+## Reauthentication Challenge Support (DEV-10)
+
+### Reauthentication Context
+
+Reauthentication attempts are associated with an existing session,
+user, device, challenge ID, and request ID.
+
+The ReauthenticationAttempt model validates:
+
+- Protocol version and authentication purpose.
+- Session, user, and device identity.
+- Active challenge and request identifiers.
+- Challenge expiration.
+
+### Attempt Lifecycle
+
+ReauthenticationContext manages the local attempt lifecycle.
+
+- Only one attempt can be active within a context.
+- A new attempt invalidates the previous attempt.
+- Duplicate challenge and request identifiers are rejected.
+- Expired attempts cannot be consumed.
+- An active attempt can be consumed only once.
+- Timeout and cancellation can invalidate an active attempt.
+- Retry requires a fresh challenge and request identifier.
+
+### Device Signing
+
+Reauthentication responses use the original enrolled device
+and its existing Ed25519 signing key.
+
+Login and reauthentication signing methods are separated.
+The authentication purpose is included in the signed payload.
+
+Both successful and unsuccessful simulated fingerprint
+verification results can be signed.
+
+### Protocol Compatibility
+
+The existing version 1 challenge and response formats
+remain unchanged.
+
+Session identity is maintained in the local context.
+The backend must associate the signed challenge and request
+identifiers with the correct session.
+
+### Security Boundaries
+
+- Local attempt validation does not authorize a session.
+- Device signatures do not independently unlock the vault.
+- Private device keys remain memory-only.
+- Local attempt consumption does not replace server-side
+  replay protection.
+- Context data must originate from the trusted session authority.
+
+### Testing
+
+36 unit tests cover context validation, attempt expiration,
+session mismatch, stale attempts, duplicate identifiers,
+device key continuity, and cryptographic tampering.
+
+### Future Integration (DEV-12)
+
+- Authenticated backend reauthentication challenge issuance.
+- Integration with DesktopSession and restricted session states.
+- Server-side attempt invalidation and replay protection.
+- Network timeout and retry handling.
+- Backend verification and session state transitions.
+- End-to-end desktop reauthentication testing.

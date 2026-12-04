@@ -21,6 +21,7 @@ from packages.device_protocol.protocol.response import AuthenticationResponse
 from dataclasses import asdict
 from apps.desktop.services.live_behavior import LiveBehaviorSession
 from apps.desktop.services.desktop_session import DesktopSession
+from packages.device_protocol.protocol.reauthentication import ReauthenticationAttempt
 
 
 class EnrollmentWorker:
@@ -177,6 +178,46 @@ class EnrollmentWorker:
         )
 
 
+    def sign_reauthentication_challenge(
+        self,
+        attempt: ReauthenticationAttempt,
+        *,
+        session_id: str,
+        active_challenge_id: str,
+        active_request_id: str,
+        scan_success: bool,
+    ) -> AuthenticationResponse:
+
+        if self.uncertain:
+            raise ValueError("OUTCOME_UNKNOWN")
+
+        if (
+            not self.paired
+            or not self.enrolled
+            or self.device is None
+            or self.registration is None
+            or self.slot is None
+        ):
+            raise ValueError("RE_ENROLLMENT_REQUIRED")
+
+        if type(scan_success) is not bool:
+            raise ValueError("VALIDATION_ERROR")
+
+        attempt.validate_for(
+            session_id=session_id,
+            user_id=self.registration["user_id"],
+            device_id=self.device.device_id,
+            active_challenge_id=active_challenge_id,
+            active_request_id=active_request_id,
+        )
+
+        return self.device.respond_to_challenge(
+            attempt.challenge,
+            self.slot,
+            scan_success=scan_success,
+        )
+
+    
     def sign_login_request(self, data):
         if not isinstance(data, dict):
             return self.result("VALIDATION_ERROR")
