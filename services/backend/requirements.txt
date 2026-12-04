@@ -1,6 +1,8 @@
 # services/backend/requirements.txt
 # Backend service dependencies
 fastapi
+# FastAPI 0.165.1 still uses the pre-1.46 OpenTelemetry logger signature.
+opentelemetry-api<1.46
 uvicorn
 sqlalchemy
 python-dotenv
