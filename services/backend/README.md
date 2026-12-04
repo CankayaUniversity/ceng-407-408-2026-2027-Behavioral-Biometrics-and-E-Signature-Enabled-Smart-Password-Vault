@@ -85,6 +85,8 @@ This command does not migrate or update existing table definitions.
 - Session: owner, state, expiration, and re-authentication timestamps.
 - AuthChallenge: user, device, session, purpose, expiration, and consumption time.
 - SecurityEvent: event details and optional session reference.
+- BehavioralRiskEvent: validated session-bound risk and quality reports.
+  See the [behavioral risk API contract](../../contracts/behavioral_risk_api.md).
 
 SQLite foreign key enforcement is enabled for application connections.
 Cross-record ownership checks and authentication policies must also be
