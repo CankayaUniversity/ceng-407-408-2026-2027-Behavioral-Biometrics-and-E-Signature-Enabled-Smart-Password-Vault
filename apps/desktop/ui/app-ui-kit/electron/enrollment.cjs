@@ -6,8 +6,12 @@ const fs = require("node:fs")
 const repository = path.resolve(__dirname, "../../../../..")
 
 class EnrollmentBridge {
-  constructor(profileDirectory = null) {
+  constructor(profileDirectory = null, identityStore = null) {
     this.profileDirectory = profileDirectory
+    this.identityStore = identityStore
+    this.identityTask = null
+    this.generation = 0
+    this.unpersisted = false
     this.child = null
     this.pending = null
     this.onStopped = () => {}
@@ -57,7 +61,85 @@ class EnrollmentBridge {
   }
 
 
-  call(command, data) {
+  async call(command, data) {
+    if (!this.identityStore) return this.request(command, data)
+    if (this.pending || this.identityTask)
+      return { error: "BUSY", retryable: false }
+
+    if (this.unpersisted && command !== "complete")
+      return { error: "DEVICE_IDENTITY_SAVE_FAILED", retryable: true }
+
+    const restore = !this.child && ["auth_begin", "live_login"].includes(command)
+    if (!restore && !["register", "complete"].includes(command))
+      return this.request(command, data)
+
+    const generation = this.generation
+    const isCurrent = () => generation === this.generation
+    const task = this.withIdentity(command, data, restore, isCurrent)
+    this.identityTask = task
+    try {
+      return await task
+    } finally {
+      if (this.identityTask === task) this.identityTask = null
+    }
+  }
+
+  async withIdentity(command, data, restore, isCurrent) {
+    const fail = (error, retryable = false) => ({ error, retryable })
+    const store = this.identityStore
+    if (command === "complete") {
+      const result = await this.request(command, data)
+      if (result.error || !isCurrent()) return result
+      this.unpersisted = true
+      try {
+        const { identity } = await this.request("export_device_identity")
+        if (!identity || !await store.save(identity, isCurrent))
+          throw new Error("Incomplete device identity save")
+      } catch {
+        return isCurrent()
+          ? { ...result, ...fail("DEVICE_IDENTITY_SAVE_FAILED", true) }
+          : fail("CANCELLED")
+      }
+      if (!isCurrent()) return fail("CANCELLED")
+      this.unpersisted = false
+      return result
+    }
+
+    let exists
+    try {
+      exists = await store.exists()
+    } catch {
+      return fail("DEVICE_IDENTITY_UNREADABLE")
+    }
+    if (!isCurrent()) return fail("CANCELLED")
+    if (restore && !exists) return fail("RE_ENROLLMENT_REQUIRED")
+    if (!restore && exists) return fail("DEVICE_ALREADY_SAVED")
+    try {
+      if (!await store.isAvailable()) return fail("DEVICE_STORAGE_UNAVAILABLE")
+    } catch {
+      return fail("DEVICE_STORAGE_UNAVAILABLE")
+    }
+    if (!isCurrent()) return fail("CANCELLED")
+    if (restore) {
+      let identity
+      try {
+        identity = await store.load()
+      } catch {
+        return fail("DEVICE_IDENTITY_UNREADABLE")
+      }
+      if (!isCurrent()) return fail("CANCELLED")
+      this.start()
+      const result = await this.request("restore_device_identity", identity)
+      if (!isCurrent()) return fail("CANCELLED")
+      if (result.error) {
+        this.stop("CANCELLED", false)
+        return fail("DEVICE_IDENTITY_UNREADABLE")
+      }
+    }
+    return this.request(command, data)
+  }
+
+  request(command, data) {
     if (this.pending)
       return Promise.resolve({ error: "BUSY", retryable: false })
 
@@ -97,11 +179,13 @@ class EnrollmentBridge {
     })
   }
 
-  stop(code = "CANCELLED") {
+  stop(code = "CANCELLED", notify = true) {
     const child = this.child
+    this.generation++
+    this.unpersisted = false
     this.child = null
     this.pending?.resolve({ error: code, retryable: false })
-    this.onStopped()
+    if (notify) this.onStopped()
     child?.kill()
   }
 }

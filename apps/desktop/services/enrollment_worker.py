@@ -1,14 +1,16 @@
 """Private, line-delimited JSON bridge for the local Electron enrollment UI.
 
-One worker owns one enrollment attempt. Keys and pairing credentials never leave
-this process. Devices are intentionally memory-only until the application exits.
+One worker owns the simulator and session. Only the Electron main process may
+export or restore a paired device through the private worker pipe.
 """
 
 import json
+import os
 import sys
 import signal
-from base64 import urlsafe_b64encode
+from base64 import b64decode, b64encode, urlsafe_b64encode
 from datetime import datetime, timezone
+from uuid import UUID
 
 import httpx
 
@@ -22,6 +24,7 @@ from dataclasses import asdict
 from apps.desktop.services.live_behavior import LiveBehaviorSession
 from apps.desktop.services.desktop_session import DesktopSession
 from packages.device_protocol.protocol.reauthentication import ReauthenticationAttempt
+from packages.device_protocol.protocol.signing import DeviceSigner
 
 
 class EnrollmentWorker:
@@ -50,6 +53,52 @@ class EnrollmentWorker:
 
     def result(self, code=None, retryable=False):
         return {"snapshot": self.snapshot(), "error": code, "retryable": retryable}
+
+    def export_device_identity(self):
+        if not self.paired or not self.enrolled or self.uncertain:
+            return self.result("RE_ENROLLMENT_REQUIRED")
+        return {"identity": {
+            "version": 1,
+            "user_id": self.registration["user_id"],
+            "device_id": self.device.device_id,
+            "finger_slot": self.slot.value,
+            "private_key": b64encode(self.device.export_private_key()).decode("ascii"),
+        }}
+
+    def restore_device_identity(self, data):
+        if self.started:
+            return self.result("ALREADY_STARTED")
+        try:
+            if (
+                not isinstance(data, dict)
+                or data.keys() != {"version", "user_id", "device_id", "finger_slot", "private_key"}
+                or type(data["version"]) is not int
+                or data["version"] != 1
+            ):
+                raise ValueError()
+            user_id = data["user_id"]
+            device_id = data["device_id"]
+            if (
+                not isinstance(user_id, str)
+                or str(UUID(user_id)) != user_id
+                or not isinstance(device_id, str)
+                or not 1 <= len(device_id) <= 36
+                or device_id.strip() != device_id
+            ):
+                raise ValueError()
+            slot = FingerSlot(data["finger_slot"])
+            signer = DeviceSigner.from_private_bytes(b64decode(data["private_key"], validate=True))
+            device = MockFingerprintDevice(device_id, signer=signer)
+            if not FingerprintEnrollmentService(device).enroll_finger(user_id, slot.value):
+                raise ValueError()
+        except (ValueError, TypeError):
+            return self.result("DEVICE_IDENTITY_UNREADABLE")
+
+        self.device = device
+        self.registration = {"user_id": user_id}
+        self.slot = slot
+        self.started = self.enrolled = self.paired = True
+        return self.result()
 
     def post(self, path, payload, headers=None):
         try:
@@ -286,7 +335,10 @@ def main():
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, terminate)
-    with httpx.Client(base_url="http://127.0.0.1:8000", timeout=5.0, trust_env=False, follow_redirects=False) as client:
+    port = int(os.environ.get("AEGIS_LOCAL_BACKEND_PORT", "8000"))
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid local backend port")
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=5.0, trust_env=False, follow_redirects=False) as client:
         worker = EnrollmentWorker(client)
         authority = DesktopSession(worker, client)
         live = LiveBehaviorSession(worker, client, sys.argv[1], authority=authority) if len(sys.argv) == 2 else None
@@ -302,6 +354,10 @@ def main():
                         result = worker.register(request.get("data", {}))
                     elif command == "complete":
                         result = worker.complete()
+                    elif command == "export_device_identity":
+                        result = worker.export_device_identity()
+                    elif command == "restore_device_identity":
+                        result = worker.restore_device_identity(request.get("data"))
                     elif command == "sign_login_challenge":
                         result = worker.sign_login_request(request.get("data", {}))
                     elif command == "vault_binding":

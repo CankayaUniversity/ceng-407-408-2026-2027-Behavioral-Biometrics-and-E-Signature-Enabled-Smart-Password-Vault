@@ -1,7 +1,7 @@
 // Runs the built Electron app against a disposable backend database.
 import { _electron as electron } from "playwright"
 import { spawn, execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,10 +17,16 @@ const python =
     process.platform === "win32" ? "Scripts/python.exe" : "bin/python"
   )
 const temporary = mkdtempSync(path.join(tmpdir(), "aegis-enrollment-"))
+const entry = path.join(temporary, "launch.cjs")
+writeFileSync(
+  entry,
+  `const {app}=require("electron");app.setPath("userData",${JSON.stringify(path.join(temporary, "profile"))});require(${JSON.stringify(path.join(kit, "electron/main.cjs"))});`
+)
 const env = {
   ...process.env,
   DATABASE_URL: `sqlite:///${path.join(temporary, "test.db")}`,
   AEGIS_PYTHON: python,
+  AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
 }
 delete env.ELECTRON_RUN_AS_NODE
 let backend
@@ -39,7 +45,7 @@ try {
       "--host",
       "127.0.0.1",
       "--port",
-      "8000",
+      env.AEGIS_LOCAL_BACKEND_PORT,
     ],
     { cwd: repository, env, stdio: ["ignore", "ignore", "pipe"] }
   )
@@ -61,7 +67,7 @@ try {
     })
   })
   desktop = await electron.launch({
-    args: [path.join(kit, "electron/main.cjs")],
+    args: [entry],
     env,
   })
   const page = await desktop.firstWindow()

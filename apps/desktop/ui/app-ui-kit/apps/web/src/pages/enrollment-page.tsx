@@ -25,6 +25,14 @@ const messages: Record<string, string> = {
   VALIDATION_ERROR: "Check the display name, device ID and finger selection.",
   DEVICE_ALREADY_REGISTERED:
     "This device ID is already registered. Its owner has not been changed. Review the existing registration before starting another attempt.",
+  DEVICE_ALREADY_SAVED:
+    "This app already has a saved device. Open Login to use it. If it is no longer available, ask for device recovery.",
+  DEVICE_STORAGE_UNAVAILABLE:
+    "Secure storage is unavailable. Unlock your operating system's key store before enrolling.",
+  DEVICE_IDENTITY_UNREADABLE:
+    "The local device store is inaccessible. Check your operating system's key store and app data permissions.",
+  DEVICE_IDENTITY_SAVE_FAILED:
+    "The backend paired the device, but secure local storage failed. Keep this enrollment open and retry the failed step.",
   PAIRING_EXPIRED:
     "The pairing code is expired, invalid or already used. This API cannot renew it. Review the pending account before restarting.",
   DEVICE_REJECTED:
