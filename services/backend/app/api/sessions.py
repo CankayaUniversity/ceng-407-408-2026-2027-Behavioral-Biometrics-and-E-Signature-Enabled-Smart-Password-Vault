@@ -12,9 +12,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session as DatabaseSession
 
 from ..audit_service import record_security_event
+from ..behavioral_risk_service import RiskIngestResult, ingest_behavioral_risk
 from ..database.connection import SessionLocal
 from ..models import Session
 from ..models.security_event import SecurityEvent
+from ..schemas.behavioral_risk import (
+    BehavioralRiskEventRequest,
+    BehavioralRiskEventResponse,
+)
 from ..schemas.session import SessionResponse
 from ..session_service import get_session_for_user, revoke_session_for_user
 
@@ -126,6 +131,38 @@ def revoke_session(session_id: str, credentials: BearerCredentials):
                 return unauthorized(db)
 
             return SessionResponse.model_validate(revoked, from_attributes=True)
+    except SQLAlchemyError:
+        return internal_error()
+
+
+@router.post(
+    "/{session_id}/behavioral-risk-events",
+    response_model=BehavioralRiskEventResponse,
+    status_code=202,
+)
+def report_behavioral_risk(
+    session_id: str, report: BehavioralRiskEventRequest, credentials: BearerCredentials
+):
+    try:
+        with SessionLocal.begin() as db:
+            session = authorized_session(db, session_id, credentials)
+            if session is None:
+                return unauthorized(db)
+
+            result = ingest_behavioral_risk(db, session, report)
+            if result is RiskIngestResult.UNAUTHORIZED:
+                return unauthorized(db)
+            if result is RiskIngestResult.ACCEPTED:
+                return BehavioralRiskEventResponse(sequence=report.sequence)
+            return JSONResponse(
+                status_code=422 if result is RiskIngestResult.STALE_TIMESTAMP else 409,
+                content={
+                    "error": {
+                        "code": result.value,
+                        "message": "Behavioral risk report was not accepted.",
+                    }
+                },
+            )
     except SQLAlchemyError:
         return internal_error()
 

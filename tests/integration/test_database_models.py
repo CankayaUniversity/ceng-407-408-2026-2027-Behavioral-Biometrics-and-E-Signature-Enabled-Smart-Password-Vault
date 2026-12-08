@@ -40,6 +40,7 @@ def test_tables_created(engine):
         "auth_challenges",
         "security_events",
         "pairing_codes",
+        "behavioral_risk_events",
     }
 
 
