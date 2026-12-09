@@ -234,7 +234,8 @@ try {
     ],
     { cwd: repository, env }
   )
-  await page.getByRole("heading", { name: "Login", exact: true }).waitFor()
+  await page.getByRole("heading", { name: "Authentication failed", exact: true }).waitFor()
+  await page.getByRole("button", { name: "Go to sign-in", exact: true }).click()
   await begin()
   await page
     .getByRole("button", {

@@ -33,7 +33,9 @@ function createWindow() {
   const contents = window.webContents;
   let authChangesPending = 0;
   const vault = new VaultBridge(path.join(app.getPath("userData"), "vaults"), enrollment, code => {
-    if (!contents.isDestroyed()) contents.send("vault:invalidated", code);
+    if (contents.isDestroyed()) return;
+    contents.send("vault:invalidated", code);
+    if (code === "UNAUTHORIZED_SESSION") contents.send("auth:invalidated");
   });
   for (const operation of operations) {
     ipcMain.handle(`vault:${operation}`, (event, data) => {
@@ -122,7 +124,7 @@ function createWindow() {
         void vault.retire();
       }
       return live.call(`auth-${command}`, command === "complete" ? { scanSuccess: data.scanSuccess } : undefined).then(result => {
-        if (command === "status" && result.authenticated === false) void vault.retire();
+        if (command === "status" && result.authenticated !== true && result.status !== "busy") void vault.retire();
         return result;
       }).finally(() => { if (command !== "status") authChangesPending--; });
     });

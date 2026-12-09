@@ -1,6 +1,10 @@
 import { LiveBehaviorPage } from "./live-behavior-page"
 import { BehaviorPage } from "./behavior-page"
-import type { AuthSnapshot } from "../auth/session-controller"
+import type {
+  AuthSnapshot,
+  SessionController,
+} from "../auth/session-controller"
+import { SecurityAlert } from "./security-alert"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Card,
@@ -81,13 +85,18 @@ export function DashboardPage({ auth }: { auth?: AuthSnapshot }) {
 }
 
 export function SecurityStatusPage({
-  authenticated,
+  auth,
+  session,
+  onLogin,
 }: {
-  authenticated: boolean
+  auth: AuthSnapshot
+  session: SessionController
+  onLogin: () => void
 }) {
   return (
     <div className="space-y-6">
-      <LiveBehaviorPage authenticated={authenticated} />
+      <SecurityAlert auth={auth} session={session} onLogin={onLogin} />
+      <LiveBehaviorPage authenticated={auth.authenticated} />
       <details>
         <summary className="cursor-pointer">
           Synthetic playback demonstration

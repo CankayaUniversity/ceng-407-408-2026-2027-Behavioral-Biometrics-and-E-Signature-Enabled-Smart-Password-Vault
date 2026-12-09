@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import type { FormEvent } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
+import type { SessionController } from "../auth/session-controller"
 
 type VaultState = "not_created" | "locked" | "unlocked"
 type Summary = {
@@ -61,7 +62,7 @@ type Panel =
   | { mode: "view" | "edit"; entry: Detail }
   | { mode: "delete"; entry: Summary }
 
-export function VaultPage() {
+export function VaultPage({ session }: { session: SessionController }) {
   const api = window.desktopVault
   const [state, setState] = useState<VaultState | null>(null)
   const [entries, setEntries] = useState<Summary[]>([])
@@ -90,25 +91,30 @@ export function VaultPage() {
       )
     }
     const unsubscribe = api?.onInvalidated((code) => clear.current(code))
+    const unsubscribeSession = session.subscribe(() => {
+      if (!session.trusted()) clear.current("UNAUTHORIZED_SESSION")
+    })
     return () => {
       invalidate()
       unsubscribe?.()
+      unsubscribeSession()
       void api?.lock().catch(() => {})
     }
-  }, [api])
+  }, [api, session])
 
   async function run<T>(
-    request: () => Promise<Reply<T>>,
+    request: (isCurrent: () => boolean) => Promise<Reply<T>>,
     accept: (value: T) => void
   ) {
-    if (inFlight.current) return
+    if (inFlight.current || !session.trusted()) return
     const current = generation.current
+    const isCurrent = () => current === generation.current && session.trusted()
     inFlight.current = true
     setBusy(true)
     setMessage("")
     try {
-      const reply = await request()
-      if (current !== generation.current) return
+      const reply = await request(isCurrent)
+      if (!isCurrent()) return
       if (reply.ok) accept(reply.result)
       else {
         if (["VAULT_LOCKED", "UNAUTHORIZED_SESSION"].includes(reply.code))
@@ -129,11 +135,12 @@ export function VaultPage() {
     }
   }
 
-  async function readState(): Promise<
-    Reply<{ state: VaultState; entries: Summary[] }>
-  > {
+  async function readState(
+    isCurrent: () => boolean
+  ): Promise<Reply<{ state: VaultState; entries: Summary[] }>> {
     const status = await api!.status()
     if (!status.ok) return status
+    if (!isCurrent()) return { ok: false, code: "UNAUTHORIZED_SESSION" }
     if (status.result.state !== "unlocked")
       return { ok: true, result: { state: status.result.state, entries: [] } }
     const list = await api!.list()
@@ -159,12 +166,12 @@ export function VaultPage() {
       return
     }
     form.reset()
-    void run(async () => {
+    void run(async (isCurrent) => {
       const reply =
         state === "not_created"
           ? await api!.create(password)
           : await api!.unlock(password)
-      return reply.ok ? readState() : reply
+      return reply.ok ? readState(isCurrent) : reply
     }, acceptState)
   }
 
@@ -181,9 +188,12 @@ export function VaultPage() {
     const id = panel?.mode === "edit" ? panel.entry.record_id : null
     event.currentTarget.reset()
     setPanel(null)
-    void run(async () => {
+    void run(async (isCurrent) => {
       const reply = id ? await api!.update(id, values) : await api!.add(values)
-      return reply.ok ? api!.list() : reply
+      if (!reply.ok) return reply
+      return isCurrent()
+        ? api!.list()
+        : { ok: false, code: "UNAUTHORIZED_SESSION" }
     }, setEntries)
   }
 
@@ -391,9 +401,12 @@ export function VaultPage() {
               onClick={() => {
                 const id = panel.entry.record_id
                 setPanel(null)
-                void run(async () => {
+                void run(async (isCurrent) => {
                   const reply = await api.delete(id)
-                  return reply.ok ? api.list() : reply
+                  if (!reply.ok) return reply
+                  return isCurrent()
+                    ? api.list()
+                    : { ok: false, code: "UNAUTHORIZED_SESSION" }
                 }, setEntries)
               }}
             >
