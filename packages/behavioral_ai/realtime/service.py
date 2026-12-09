@@ -1,5 +1,6 @@
 """Bounded, session-aware enrollment and claimed-user verification."""
 
+from uuid import UUID, uuid4
 from dataclasses import asdict
 import hashlib
 import json
@@ -29,35 +30,73 @@ class ProfileStore:
 
     def save(self, profile, sessions, source):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        profile_id = str(uuid4())
         name = None
         try:
-            with tempfile.NamedTemporaryFile(mode="w", dir=self.directory,
-                                             prefix=f".{self.path(profile.user_id).stem}.",
-                                             suffix=".tmp", delete=False) as file:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                dir=self.directory,
+                prefix=f".{self.path(profile.user_id).stem}.",
+                suffix=".tmp",
+                delete=False,
+            ) as file:
                 name = file.name
-                json.dump({"schema_version": 1, "model_version": MODEL_VERSION, "profile": asdict(profile),
-                           "sessions": sorted(sessions), "source": source}, file, allow_nan=False)
+                json.dump(
+                    {
+                        "schema_version": 1,
+                        "model_version": MODEL_VERSION,
+                        "profile_id": profile_id,
+                        "profile": asdict(profile),
+                        "sessions": sorted(sessions),
+                        "source": source,
+                    },
+                    file,
+                    allow_nan=False,
+                )
                 file.flush()
                 os.fsync(file.fileno())
             os.replace(name, self.path(profile.user_id))
         finally:
             if name:
                 Path(name).unlink(missing_ok=True)
+        return profile_id
 
     def load(self, user, source):
+        profile, sessions, _ = self.load_with_id(user, source)
+        return profile, sessions
+
+    def load_with_id(self, user, source):
         try:
             data = json.loads(self.path(user).read_text())
         except FileNotFoundError:
-            return None, set()
-        if data["schema_version"] != 1 or data["model_version"] != MODEL_VERSION or data["source"] != source:
+            return None, set(), None
+
+        if (
+            data["schema_version"] != 1
+            or data["model_version"] != MODEL_VERSION
+            or data["source"] != source
+        ):
             raise ValueError("Incompatible profile")
+
         profile = UserProfile(**data["profile"])
         if profile.user_id != user or profile.feature_version != FEATURE_VERSION:
             raise ValueError("Incompatible profile")
+
         sessions = data["sessions"]
-        if not isinstance(sessions, list) or not all(isinstance(s, str) and s for s in sessions) or len(set(sessions)) < 2:
+        if (
+            not isinstance(sessions, list)
+            or not all(isinstance(s, str) and s for s in sessions)
+            or len(set(sessions)) < 2
+        ):
             raise ValueError("Invalid enrollment provenance")
-        return profile, set(sessions)
+
+        profile_id = data.get("profile_id")
+        if profile_id is not None:
+            if not isinstance(profile_id, str):
+                raise ValueError("Invalid profile ID")
+            profile_id = str(UUID(profile_id))
+
+        return profile, set(sessions), profile_id
 
     def delete(self, user):
         self.path(user).unlink(missing_ok=True)
@@ -81,6 +120,7 @@ class MonitoringService:
         self.user = None
         self.source = None
         self.profile = None
+        self.profile_id = None
         self.enrollment_sessions = set()
         self.vectors = []
         self.vector_sessions = set()
@@ -108,7 +148,9 @@ class MonitoringService:
             raise ValueError("Invalid source")
         self.user, self.source = user, source
         try:
-            self.profile, self.enrollment_sessions = self.store.load(user, source)
+            self.profile, self.enrollment_sessions, self.profile_id = (
+                self.store.load_with_id(user, source)
+            )
         except (ValueError, KeyError, TypeError, OSError):
             return self.result("profile_unavailable")
         return self.result("ready" if self.profile else "model_not_ready")
@@ -177,7 +219,9 @@ class MonitoringService:
         if not self.user or len(self.vector_sessions) < 2 or len(self.vectors) < 2:
             return self.result("insufficient_enrollment")
         profile = UserProfile.fit(self.user, self.vectors)
-        self.store.save(profile, self.vector_sessions, self.source)
+        self.profile_id = self.store.save(
+            profile, self.vector_sessions, self.source
+        )
         self.profile = profile
         self.enrollment_sessions = set(self.vector_sessions)
         self.vectors.clear()
@@ -196,6 +240,7 @@ class MonitoringService:
         self.vector_sessions.clear()
         self.enrollment_sessions.clear()
         self.user = self.source = self.profile = None
+        self.profile_id = None
         return self.result("stopped")
 
     def delete(self):
@@ -203,6 +248,7 @@ class MonitoringService:
         if self.user:
             self.store.delete(self.user)
         self.profile = None
+        self.profile_id = None
         self.vectors.clear()
         self.vector_sessions.clear()
         self.enrollment_sessions.clear()
