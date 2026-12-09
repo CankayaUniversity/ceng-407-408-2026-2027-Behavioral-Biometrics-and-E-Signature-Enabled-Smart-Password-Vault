@@ -1,0 +1,159 @@
+/** UI adapter for a future trusted host. IDs are opaque attempt handles. */
+export interface ReauthenticationAPI {
+  begin(signal: AbortSignal): Promise<{ attemptId: string; expiresAt: number }>
+  verify(
+    attemptId: string,
+    signal: AbortSignal
+  ): Promise<"verified" | "failed" | "expired" | "unavailable">
+}
+
+export type AttemptPhase =
+  | "ready"
+  | "requesting"
+  | "waiting"
+  | "verifying"
+  | "confirmed"
+  | "failed"
+  | "expired"
+  | "timeout"
+  | "cancelled"
+  | "unavailable"
+
+const REQUEST_TIMEOUT_MS = 15_000
+
+export class ReauthenticationAttempt {
+  private phase: AttemptPhase = "ready"
+  private active: AbortController | undefined
+  private challenge: { attemptId: string; expiresAt: number } | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private deadline = 0
+  private confirming: AbortController | undefined
+  private listeners = new Set<() => void>()
+  private api: ReauthenticationAPI | undefined
+  private context: () => string | null
+  private confirm: (current: () => boolean) => Promise<boolean>
+
+  constructor(
+    api: ReauthenticationAPI | undefined,
+    context: () => string | null,
+    confirm: (current: () => boolean) => Promise<boolean>
+  ) {
+    this.api = api
+    this.context = context
+    this.confirm = confirm
+  }
+
+  getSnapshot = () => this.phase
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  private publish(phase: AttemptPhase) {
+    this.phase = phase
+    for (const listener of this.listeners) listener()
+  }
+
+  private finish(phase: AttemptPhase) {
+    clearTimeout(this.timer)
+    const attempt = this.active
+    this.active = undefined
+    this.challenge = undefined
+    if (phase !== "confirmed") attempt?.abort()
+    this.publish(phase)
+  }
+
+  private arm(deadline: number, phase: "timeout" | "expired") {
+    clearTimeout(this.timer)
+    this.deadline = deadline
+    this.timer = setTimeout(
+      () => this.finish(phase),
+      Math.max(0, deadline - Date.now())
+    )
+  }
+
+  cancel = () => {
+    if (this.active) this.finish("cancelled")
+  }
+
+  sessionChanged = (previous: string | null, trusted: boolean) => {
+    if (!this.active || (trusted && this.confirming === this.active)) return
+    if (previous !== this.context() || previous === null) {
+      this.cancel()
+    }
+  }
+
+  async start() {
+    const context = this.context()
+    if (!this.api || this.active || !context) return
+    const attempt = new AbortController()
+    this.active = attempt
+    this.arm(Date.now() + REQUEST_TIMEOUT_MS, "timeout")
+    this.publish("requesting")
+    try {
+      const challenge = await this.api.begin(attempt.signal)
+      if (this.active !== attempt) return
+      if (context !== this.context()) return this.finish("cancelled")
+      if (Date.now() >= this.deadline) return this.finish("timeout")
+      if (
+        typeof challenge?.attemptId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(challenge.attemptId) ||
+        !Number.isFinite(challenge.expiresAt)
+      )
+        return this.finish("failed")
+      if (challenge.expiresAt <= Date.now()) return this.finish("expired")
+      this.challenge = challenge
+      this.arm(challenge.expiresAt, "expired")
+      this.publish("waiting")
+    } catch {
+      if (this.active === attempt) this.finish("unavailable")
+    }
+  }
+
+  async verify() {
+    const attempt = this.active
+    const challenge = this.challenge
+    const context = this.context()
+    if (
+      !this.api ||
+      !attempt ||
+      !challenge ||
+      !context ||
+      this.phase !== "waiting"
+    )
+      return
+    const verifyDeadline = Date.now() + REQUEST_TIMEOUT_MS
+    const limit = Math.min(verifyDeadline, challenge.expiresAt)
+    const end = () => (limit === challenge.expiresAt ? "expired" : "timeout")
+    const current = () =>
+      this.active === attempt &&
+      context === this.context() &&
+      Date.now() < limit
+    this.arm(limit, end())
+    this.publish("verifying")
+    try {
+      const result = await this.api.verify(challenge.attemptId, attempt.signal)
+      if (this.active !== attempt) return
+      if (Date.now() >= limit) return this.finish(end())
+      if (!current()) return this.finish("cancelled")
+      if (result !== "verified") {
+        return this.finish(
+          result === "expired" || result === "unavailable" ? result : "failed"
+        )
+      }
+      this.confirming = attempt
+      const confirmed = await this.confirm(current)
+      if (this.active === attempt) {
+        this.finish(
+          confirmed ? "confirmed" : Date.now() >= limit ? end() : "failed"
+        )
+      }
+    } catch {
+      if (this.active === attempt) this.finish("unavailable")
+    } finally {
+      if (this.confirming === attempt) this.confirming = undefined
+    }
+  }
+}

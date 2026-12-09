@@ -212,7 +212,7 @@ try {
     ],
     { cwd: repository, env }
   )
-  await page.getByRole("heading", { name: "Login", exact: true }).waitFor()
+  await page.getByRole("heading", { name: "Authentication failed", exact: true }).waitFor()
   assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
   assert.equal(
     (await page.evaluate(() => window.desktopVault.status())).code,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { SessionController } from "../auth/session-controller"
+import { isRestricted, SessionController } from "../auth/session-controller"
+import type { SessionState } from "../auth/session-controller"
 
 export type PageId =
   "login" | "dashboard" | "security" | "enrollment" | "preview" | "vault"
@@ -11,6 +12,18 @@ export const PAGE_TITLES: Record<PageId, string> = {
   preview: "Demo Preview",
   vault: "Password Vault",
 }
+
+function blockedPage(state: SessionState): PageId {
+  return isRestricted(state) ||
+    ["EXPIRED", "REVOKED", "FAILED", "UNAVAILABLE"].includes(state)
+    ? "security"
+    : "login"
+}
+
+function isProtected(page: PageId) {
+  return page === "dashboard" || page === "vault"
+}
+
 export function useAppController() {
   const navigationGeneration = useRef(0)
   const [page, setPage] = useState<PageId>("login")
@@ -23,20 +36,35 @@ export function useAppController() {
       session.expireLocally()
       if (++ticks % 5 === 0) void session.refresh()
     }, 1000)
-    const unsubscribe = window.desktopAuth?.onInvalidated?.(session.invalidate)
+    const unsubscribe = window.desktopAuth?.onInvalidated?.(() => {
+      session.invalidate()
+      void session.refresh()
+    })
+    const unsubscribeSession = session.subscribe(() => {
+      const { state, reason } = session.getSnapshot()
+      if (session.trusted() || reason === "SESSION_INVALIDATED") return
+      setPage((current) =>
+        isProtected(current) ? blockedPage(state) : current
+      )
+    })
     return () => {
       clearInterval(timer)
       unsubscribe?.()
+      unsubscribeSession()
     }
   }, [session])
   const activePage =
-    ["dashboard", "vault"].includes(page) && !session.trusted() ? "login" : page
+    isProtected(page) && !session.trusted() ? blockedPage(auth.state) : page
   async function navigate(next: string) {
     const generation = ++navigationGeneration.current
     if (next === "dashboard" || next === "vault") {
       const confirmed = await session.refresh()
       if (generation === navigationGeneration.current)
-        setPage(confirmed ? next : "login")
+        setPage(
+          confirmed && session.trusted()
+            ? next
+            : blockedPage(session.getSnapshot().state)
+        )
       return
     }
     if (["login", "security", "enrollment", "preview"].includes(next)) {
