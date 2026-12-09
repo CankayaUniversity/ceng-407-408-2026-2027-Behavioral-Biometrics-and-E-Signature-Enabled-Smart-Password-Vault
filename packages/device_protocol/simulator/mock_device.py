@@ -12,14 +12,14 @@ from packages.device_protocol.protocol.signing import DeviceSigner
 class MockFingerprintDevice:
     """Simulates fingerprint enrollment and scans without real hardware."""
 
-    def __init__(self, device_id: str):
+    def __init__(self, device_id: str, *, signer: DeviceSigner | None = None):
         if not device_id.strip():
             raise ValueError("Device ID cannot be empty.")
 
         self.device_id = device_id
         self.enrolled_users: set[str] = set()
         self.fingerprint_manager = FingerprintEnrollmentManager()
-        self._signer = DeviceSigner()
+        self._signer = signer if signer is not None else DeviceSigner()
 
     def enroll(self, user_id: str) -> bool:
         if not user_id.strip():
@@ -54,6 +54,9 @@ class MockFingerprintDevice:
 
     def export_public_key(self) -> bytes:
         return self._signer.export_public_key()
+
+    def export_private_key(self) -> bytes:
+        return self._signer.export_private_key()
 
 
     def respond_to_challenge(

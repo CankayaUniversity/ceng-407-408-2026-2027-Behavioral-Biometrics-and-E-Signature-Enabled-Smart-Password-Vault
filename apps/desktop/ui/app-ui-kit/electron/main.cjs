@@ -1,16 +1,21 @@
 const path = require("node:path");
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, safeStorage } = require("electron");
 const { LiveBehaviorBridge } = require("./live-behavior.cjs");
 const { VaultBridge, operations } = require("./vault.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
 const { EnrollmentBridge } = require("./enrollment.cjs");
+const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
 
 const DEV_URL = "http://127.0.0.1:5173";
 const isDevelopment = !app.isPackaged && process.argv.includes("--dev");
 
 function createWindow() {
-  const enrollment = new EnrollmentBridge(path.join(app.getPath("userData"), "behavioral-profiles"));
+  const userData = app.getPath("userData");
+  const identityStore = ["darwin", "win32"].includes(process.platform)
+    ? new DeviceIdentityStore(userData, safeStorage)
+    : null;
+  const enrollment = new EnrollmentBridge(path.join(userData, "behavioral-profiles"), identityStore);
   const live = new LiveBehaviorBridge(enrollment);
   const behavior = new BehaviorBridge(path.join(app.getPath("userData"), "behavioral-demo-profiles"));
   const window = new BrowserWindow({

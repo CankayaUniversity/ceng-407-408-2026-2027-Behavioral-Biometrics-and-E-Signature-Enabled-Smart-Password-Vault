@@ -169,7 +169,7 @@ class VaultBridge {
         "-m",
         "apps.desktop.services.vault_worker",
         file,
-        "http://127.0.0.1:8000",
+        `http://127.0.0.1:${Number(process.env.AEGIS_LOCAL_BACKEND_PORT || 8000)}`,
       ],
       {
         cwd: repository,

@@ -25,6 +25,7 @@ const env = {
   ...process.env,
   AEGIS_PYTHON: python,
   DATABASE_URL: `sqlite:///${path.join(temporary, "backend.db")}`,
+  AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
 }
 delete env.ELECTRON_RUN_AS_NODE
 let desktop, backend
@@ -42,7 +43,7 @@ try {
       "--host",
       "127.0.0.1",
       "--port",
-      "8000",
+      env.AEGIS_LOCAL_BACKEND_PORT,
     ],
     { cwd: repository, env, stdio: ["ignore", "ignore", "pipe"] }
   )
@@ -64,19 +65,21 @@ try {
     })
   })
   desktop = await electron.launch({ args: [entry], env })
-  const page = await desktop.firstWindow()
+  let page = await desktop.firstWindow()
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
   const button = (name) => page.getByRole("button", { name, exact: true })
-  const vault = page.getByRole("region", {
+  const vaultRegion = () => page.getByRole("region", {
     name: "Password vault",
     exact: true,
   })
+  let vault = vaultRegion()
   const status = (text) =>
     vault.getByRole("status").filter({ hasText: text }).waitFor()
   const master = "test-master-only-for-smoke"
   const password = "synthetic-entry-secret"
   const updated = "updated-entry-secret"
+  const durable = ["darwin", "win32"].includes(process.platform)
 
   await button("Vault").click()
   await page.getByRole("heading", { name: "Login", exact: true }).waitFor()
@@ -161,6 +164,29 @@ try {
   for (const secret of [master, password, updated, "smoke-user"])
     assert.equal(encrypted.includes(secret), false)
 
+  if (durable) {
+    const identity = readFileSync(path.join(temporary, "profile", "simulator-device.v1.enc"))
+    assert.ok(identity.length > 0)
+    assert.equal(identity.includes("private_key"), false)
+    assert.equal(identity.includes("app04-smoke-device"), false)
+    await desktop.close()
+    desktop = await electron.launch({ args: [entry], env })
+    page = await desktop.firstWindow()
+    vault = vaultRegion()
+    page.on("pageerror", (error) => errors.push(error.message))
+    assert.equal(
+      (await page.evaluate(() => window.desktopVault.status())).code,
+      "UNAUTHORIZED_SESSION"
+    )
+    await login()
+    await status("Vault locked.")
+    await unlock(master)
+    await status("Vault unlocked.")
+    await button("Reveal").click()
+    await vault.getByText(updated, { exact: false }).waitFor()
+    assert.deepEqual(readdirSync(directory).filter((name) => name.endsWith(".json")), files)
+  }
+
   await button("Sign out of application").click()
   await page.getByRole("heading", { name: "Login", exact: true }).waitFor()
   await page
@@ -199,6 +225,24 @@ try {
   await button("Delete").click()
   await button("Confirm delete").click()
   await vault.getByText("No entries yet.", { exact: true }).waitFor()
+  if (durable) {
+    await desktop.close()
+    execFileSync(
+      python,
+      [
+        "-c",
+        "from services.backend.app.database.connection import SessionLocal; from services.backend.app.models import Device; from sqlalchemy import update; from datetime import datetime, timezone; s=SessionLocal(); s.execute(update(Device).values(revoked_at=datetime.now(timezone.utc))); s.commit()",
+      ],
+      { cwd: repository, env }
+    )
+    desktop = await electron.launch({ args: [entry], env })
+    page = await desktop.firstWindow()
+    await button("Login").click()
+    await button("Begin sign-in").click()
+    await page.getByRole("status").filter({ hasText: "The backend could not accept this device" }).waitFor()
+    assert.equal((await page.evaluate(() => window.desktopVault.status())).code, "UNAUTHORIZED_SESSION")
+    console.log("ACC-01 full Electron restart restored the same locked vault, and revoked-device login was denied.")
+  }
   assert.deepEqual(errors, [])
   console.log(
     "APP-04 Electron vault create, unlock, CRUD, encrypted storage, lock and logout passed."

@@ -25,6 +25,7 @@ const env = {
   ...process.env,
   AEGIS_PYTHON: python,
   DATABASE_URL: `sqlite:///${path.join(temporary, "backend.db")}`,
+  AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
 }
 delete env.ELECTRON_RUN_AS_NODE
 let desktop, backend
@@ -42,7 +43,7 @@ try {
       "--host",
       "127.0.0.1",
       "--port",
-      "8000",
+      env.AEGIS_LOCAL_BACKEND_PORT,
     ],
     { cwd: repository, env, stdio: ["ignore", "ignore", "pipe"] }
   )
@@ -248,7 +249,9 @@ try {
   await page.getByRole("button", { name: "Begin sign-in", exact: true }).click()
   await page
     .getByRole("status")
-    .filter({ hasText: "Complete local user and device enrollment" })
+    .filter({ hasText: ["darwin", "win32"].includes(process.platform)
+      ? "Authentication: AUTH_PENDING"
+      : "Complete local user and device enrollment" })
     .waitFor()
   assert.equal(
     await page.getByRole("heading", { name: "Dashboard", exact: true }).count(),

@@ -60,6 +60,30 @@ def test_real_registration_simulated_enrollment_and_pairing(enrollment_api):
         assert db.scalar(select(func.count()).select_from(Device)) == 1
 
 
+def test_saved_identity_restores_the_registered_key_and_slot(enrollment_api):
+    client, factory = enrollment_api
+    original = EnrollmentWorker(client)
+    assert original.register(INPUT)["error"] is None
+    assert "identity" not in original.export_device_identity()
+    assert original.complete()["error"] is None
+    saved = original.export_device_identity()["identity"]
+
+    restored = EnrollmentWorker(client)
+    assert restored.restore_device_identity(saved | {"private_key": "bad"})["error"] == "DEVICE_IDENTITY_UNREADABLE"
+    assert restored.device is None
+    result = restored.restore_device_identity(saved)
+    assert result["error"] is None
+    assert result["snapshot"] == original.snapshot()
+    assert "private_key" not in json.dumps(result)
+    assert restored.restore_device_identity(saved)["error"] == "ALREADY_STARTED"
+    assert restored.device.export_public_key() == original.device.export_public_key()
+    assert restored.device.verify_finger(saved["user_id"], FingerSlot.RIGHT_INDEX, scan_success=True)
+    assert not restored.device.verify_finger(saved["user_id"], FingerSlot.LEFT_INDEX, scan_success=True)
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(User)) == 1
+        assert db.scalar(select(func.count()).select_from(Device)) == 1
+
+
 @pytest.mark.parametrize("override", [{"displayName": " "}, {"displayName": "x" * 101}, {"deviceId": ""}, {"deviceId": "x" * 37}, {"fingerSlot": "unknown"}])
 def test_invalid_input_does_not_create_backend_user(enrollment_api, override):
     client, factory = enrollment_api

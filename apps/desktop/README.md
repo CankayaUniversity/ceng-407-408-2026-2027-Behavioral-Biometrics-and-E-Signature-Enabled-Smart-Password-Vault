@@ -143,10 +143,10 @@ pairing. Successful registration/pairing retains the backend's `PENDING` status.
 - Cancellation invalidates late UI responses and stops the Python worker. Requests
   already sent may still complete. No backend rollback/delete endpoint exists.
 - Navigation within the app retains the wizard and ongoing operation.
-- Device keys and enrolled fingers are **memory-only**, matching the current
-  simulator. Cancelling, starting another attempt, reloading or closing the window
-  discards them; backend records remain. Durable device storage and resuming an
-  existing device after restart are not implemented in APP-02.
+- On macOS and Windows, completed enrollment saves the simulated device for
+  subsequent launches. Pending enrollment is kept in memory. Cancelling discards
+  the pending local attempt and leaves any completed backend writes intact.
+- Linux retains memory-only simulated devices. See ACC-01 for platform scope.
 - Login/session authentication belongs to APP-03; vault access belongs to APP-04.
 
 ### Tests
@@ -201,8 +201,9 @@ device instance throughout enrollment and login.
 
 - The Ed25519 key pair is generated during device registration.
 - The backend stores the paired public key.
-- The private key remains inside the Python enrollment worker.
-- Login uses the original device instance and signing key.
+- The private key is handled by the Python worker and the private Electron main
+  process. The renderer and backend never receive it.
+- Login uses the original signing key, including when the simulator is restored.
 - A new key pair is never silently generated for an existing
   paired device during login.
 
@@ -221,28 +222,37 @@ The signed response must be submitted to the backend verification
 endpoint. A signed response alone does not establish an authorized
 session or unlock the vault.
 
-### Restart and Key Loss
+### ACC-01 — Restart and key loss
 
-Device keys and fingerprint enrollment data are memory-only.
+On macOS and Windows, Electron encrypts a single paired simulator identity
+with [safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)
+(Keychain or DPAPI) and atomically publishes ciphertext in the app's user data
+folder. The saved record contains the account ID, device ID, simulated finger
+slot and signing key. Session tokens, pairing codes and vault secrets stay out
+of this record. Linux continues using the memory-only flow.
 
-Closing the application, reloading the renderer, cancelling
-enrollment, or terminating the Python worker results in the loss
-of the in-memory device identity.
+After a full exit or reload, choose **Login → Begin sign-in**. The worker restores
+the saved simulator, requests a fresh challenge and verifies it with the backend.
+A revoked, missing or mismatched device cannot obtain a new session. Vault unlock
+still requires the master password. Older memory-only enrollments whose key has
+already been lost cannot be recovered by ACC-01.
 
-Login without the original device identity returns
-`RE_ENROLLMENT_REQUIRED`.
-
-An existing backend device record must not be overwritten with
-a newly generated public key. A new authorized enrollment and
-pairing flow is required. Recovery of the old device identity
-is not supported by the current implementation.
+If protected local storage fails after pairing, keep Enrollment open and retry
+the failed step. The retry uses the same worker and does not register or pair
+again. Backend pairing and local storage use separate transactions. If the
+process exits before the protected save, an administrator must review any
+remaining backend device record. A saved identity that fails decryption is kept
+for recovery. Entering new enrollment does not replace a saved device or reset
+the old vault.
 
 ### Security Limitations
 
 - Fingerprint verification is simulated.
 - No real biometric templates are collected.
 - Hardware-isolated key storage is not implemented.
-- Private keys are not persisted to disk.
+- Only encrypted device identity is persisted on supported platforms.
+- Persistence uses the operating system account's protection. It does not add
+  a real biometric or hardware presence check to the simulator.
 - Backend verification remains the authentication authority.
 - Reauthentication integration is outside DEV-09 scope.
 
@@ -277,7 +287,8 @@ session; leaving the timing page only pauses collection.
 From `ui/app-ui-kit`, run `npm run test:login` for controller/native bridge tests,
 and `npm run test:login:desktop` after building for isolated real Electron/backend
 coverage. Set `AEGIS_PYTHON` to a Python environment with backend requirements.
-The smoke test requires a free port 8000 and uses a disposable database/app data.
+The smoke test uses a disposable database and app-data directory. Set
+`AEGIS_LOCAL_BACKEND_PORT` to use another local port when 8000 is occupied.
 
 ## APP-04 password vault
 
@@ -289,10 +300,9 @@ or signing out clears the view and locks the worker. The next visit requires
 the master password again.
 
 The encrypted file lives in the desktop app's private data directory, with a
-separate file per backend user. Simulator enrollment is memory-only. A new
-registration after app restart receives a new user ID and therefore a separate
-vault. Persisted entries are available after relocking or signing in again as
-the same user while the enrolled simulator is still available.
+separate file per backend user. On macOS and Windows, sign in again with the
+saved ACC-01 identity after restarting to reach the same vault. An authorized
+sign-in still leaves the vault locked until the master password is supplied.
 
 The native host privately obtains the authenticated APP-03 session binding and
 starts the existing VLT-05 worker. APP-03 credentials never reach the renderer
