@@ -56,3 +56,19 @@ never grants authorization or unlocks the vault.
 Run `python -m services.backend.app.database.init_db` once against an existing
 backend database before using the route. This adds the event table without
 changing existing session rows.
+
+## BE-12 session policy
+
+An accepted fresh, scored, elevated scoped-input report restricts a trusted
+session and retires any outstanding reauthentication attempt. Playback and
+low or unscored reports leave authorization unchanged. The session bearer and
+the original login device are required to issue a reauthentication challenge.
+Starting from SUSPICIOUS or retrying from REAUTH_REQUIRED sets REAUTH_REQUIRED.
+Only one challenge is current. Each retry replaces it with a fresh challenge
+valid for up to 60 seconds, bounded by the original session deadline.
+
+Submit the signed response to POST /v1/auth/verify with the same session bearer.
+A signed failed scan consumes the attempt. Retry requires a new challenge.
+A current successful proof restores TRUSTED and records last_reauth_at.
+The response contains the session snapshot. Its bearer and expiry are preserved.
+Expired or revoked sessions require a new login.

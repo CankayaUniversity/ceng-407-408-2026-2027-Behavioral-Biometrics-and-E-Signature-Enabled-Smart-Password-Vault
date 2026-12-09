@@ -317,7 +317,7 @@ def test_other_user_cannot_read_or_revoke_session(pending_login):
         assert challenge.consumed_at is None
 
 @pytest.fixture
-def signed_login(pairing_api):
+def signed_login_with_device(pairing_api):
     client, session_factory = pairing_api
     registration = register_user(client)
     user_id = registration["user_id"]
@@ -356,7 +356,13 @@ def signed_login(pairing_api):
         challenge, FingerSlot.RIGHT_INDEX, scan_success=True
     )
 
-    return client, session_factory, body["session_id"], asdict(signed_response)
+    return client, session_factory, body["session_id"], asdict(signed_response), device
+
+
+@pytest.fixture
+def signed_login(signed_login_with_device):
+    client, factory, session_id, proof, _ = signed_login_with_device
+    return client, factory, session_id, proof
 
 
 def test_signed_login_succeeds_only_once(signed_login):
@@ -617,3 +623,133 @@ def test_audit_events_are_visible_only_to_their_owner(signed_login, pending_logi
     limited = client.get(audit_url, headers=headers, params={"limit": 1})
     assert limited.status_code == 200
     assert limited.json() == events[:1]
+
+def test_reauth_retry_replaces_challenge_and_preserves_session_expiry(signed_login):
+    client, session_factory, session_id, signed_response = signed_login
+
+    login = client.post("/v1/auth/verify", json=signed_response)
+    assert login.status_code == 200, login.text
+    body = login.json()
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    user_id = body["session"]["user_id"]
+    device_id = signed_response["device_id"]
+
+    with session_factory() as db:
+        original_expiry = db.get(Session, session_id).expires_at
+
+    risk = client.post(
+        f"/v1/sessions/{session_id}/behavioral-risk-events",
+        headers=headers,
+        json={
+            "schema_version": 1,
+            "claimed_user_id": user_id,
+            "window_id": str(uuid4()),
+            "profile_id": str(uuid4()),
+            "sequence": 1,
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+            "source": "scoped-input",
+            "quality": "scored",
+            "risk_level": "elevated",
+        },
+    )
+    assert risk.status_code == 202, risk.text
+    with session_factory() as db:
+        assert db.get(Session, session_id).state == "SUSPICIOUS"
+
+    request = {
+        "purpose": "reauthentication",
+        "session_id": session_id,
+        "user_id": user_id,
+        "device_id": device_id,
+    }
+    first = client.post("/v1/auth/challenges", headers=headers, json=request)
+    assert first.status_code == 201, first.text
+    assert first.json()["session_id"] == session_id
+    first_challenge = first.json()["challenge"]
+
+    with session_factory() as db:
+        assert db.get(Session, session_id).state == "REAUTH_REQUIRED"
+        assert db.get(AuthChallenge, first_challenge["challenge_id"]).consumed_at is None
+
+    retry = client.post("/v1/auth/challenges", headers=headers, json=request)
+    assert retry.status_code == 201, retry.text
+    assert retry.json()["session_id"] == session_id
+    second_challenge = retry.json()["challenge"]
+
+    for field in ("challenge_id", "request_id", "nonce"):
+        assert second_challenge[field] != first_challenge[field], field
+
+    with session_factory() as db:
+        previous = db.get(AuthChallenge, first_challenge["challenge_id"])
+        current = db.get(AuthChallenge, second_challenge["challenge_id"])
+        session = db.get(Session, session_id)
+
+        assert previous.consumed_at is not None
+        assert current.consumed_at is None
+        assert current.purpose == "reauthentication"
+        assert current.session_id == session_id
+        assert current.user_id == user_id
+        assert current.device_id == device_id
+        assert current.expires_at <= original_expiry
+        assert session.state == "REAUTH_REQUIRED"
+        assert session.expires_at == original_expiry
+
+
+@pytest.mark.parametrize("event", [
+    "success", "failed_scan", "retry", "new_risk", "revoked", "expired", "challenge_timeout",
+])
+def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, event):
+    client, factory, sid, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    url = f"/v1/sessions/{sid}"
+    with factory.begin() as db:
+        session = db.get(Session, sid)
+        expiry = session.expires_at
+        user_id = session.user_id
+        session.state = "SUSPICIOUS"
+
+    request = dict(purpose="reauthentication", session_id=sid, user_id=user_id,
+                   device_id=device.device_id)
+    issued = client.post("/v1/auth/challenges", headers=headers, json=request)
+    assert issued.status_code == 201, issued.text
+    challenge = AuthenticationChallenge(**issued.json()["challenge"])
+    proof = asdict(device.respond_to_challenge(
+        challenge, FingerSlot.RIGHT_INDEX, scan_success=event != "failed_scan"
+    ))
+    assert client.post("/v1/auth/verify", json=proof).status_code == 401
+
+    if event == "retry":
+        assert client.post("/v1/auth/challenges", headers=headers, json=request).status_code == 201
+    elif event == "new_risk":
+        report = dict(schema_version=1, claimed_user_id=user_id, sequence=1,
+                      window_id=str(uuid4()), profile_id=str(uuid4()), quality="scored",
+                      observed_at=datetime.now(timezone.utc).isoformat(),
+                      source="scoped-input", risk_level="elevated")
+        assert client.post(f"{url}/behavioral-risk-events", headers=headers, json=report).status_code == 202
+    elif event == "revoked":
+        assert client.post(f"{url}/revoke", headers=headers).status_code == 200
+    elif event in ("expired", "challenge_timeout"):
+        past = datetime.now(timezone.utc) - timedelta(seconds=1)
+        with factory.begin() as db:
+            if event == "expired":
+                db.get(Session, sid).expires_at = expiry = past
+            else:
+                db.get(AuthChallenge, challenge.challenge_id).expires_at = past
+
+    result = client.post("/v1/auth/verify", headers=headers, json=proof)
+    expected = {"success": 200, "retry": 409, "new_risk": 409}
+    assert result.status_code == expected.get(event, 401), result.text
+    if event == "success":
+        assert result.json()["session"]["session_id"] == sid
+        assert "access_token" not in result.json()
+        assert client.get(url, headers=headers).json()["state"] == "TRUSTED"
+    if event in ("success", "failed_scan"):
+        assert client.post("/v1/auth/verify", headers=headers, json=proof).status_code == 409
+    with factory() as db:
+        session = db.get(Session, sid)
+        states = {"success": "TRUSTED", "expired": "EXPIRED", "revoked": "REVOKED"}
+        assert session.state == states.get(event, "REAUTH_REQUIRED")
+        assert session.expires_at == expiry
+        assert (session.last_reauth_at is not None) == (event == "success")

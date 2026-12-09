@@ -114,3 +114,24 @@ def revoke_session_for_user(
         )
 
     return _load_session(db, session_id=session_id, owner_id=owner_id)
+
+def begin_reauthentication_attempt(
+    db: DatabaseSession, *, session_id: str, owner_id: str, now: datetime
+) -> bool:
+    """Called after bearer authorization, in the challenge creation transaction."""
+    result = db.execute(
+        update(Session)
+        .where(
+            Session.session_id == session_id,
+            Session.user_id == owner_id,
+            Session.state.in_(("SUSPICIOUS", "REAUTH_REQUIRED")),
+            Session.revoked_at.is_(None),
+            Session.expires_at > now,
+        )
+        .values(state="REAUTH_REQUIRED")
+    )
+    if result.rowcount != 1:
+        return False
+
+    _invalidate_challenges(db, session_id=session_id, now=now)
+    return True
