@@ -57,15 +57,16 @@ def test_signed_login_enrollment_holdout_and_private_credentials(live):
         assert secret not in json.dumps(result)
 
 
-@pytest.mark.parametrize("restriction", ["REVOKED", "EXPIRED", "REAUTH_REQUIRED"])
+@pytest.mark.parametrize("restriction", ["REVOKED", "EXPIRED", "SUSPICIOUS", "REAUTH_REQUIRED"])
 def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restriction):
     instance, factory = live
     sign_in(instance)
     original_token = instance.token
+    session_id = instance.session["session_id"]
     instance.handle("start", {"mode": "enroll", "consent": True})
     instance.handle("samples", {"samples": synthetic_window(1)[:50]})
     with factory.begin() as db:
-        session = db.get(Session, instance.session["session_id"])
+        session = db.get(Session, session_id)
         if restriction == "EXPIRED":
             session.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         else:
@@ -74,13 +75,17 @@ def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restr
     assert result["status"] == "session_required"
     assert not result["authenticated"] and not result["capture_active"]
     assert not instance.service.samples and not instance.service.vectors
-    # Keep the existing credential private only for a recoverable restriction.
-    if restriction == "REAUTH_REQUIRED":
+    assert instance.service.user is None
+    if restriction in {"SUSPICIOUS", "REAUTH_REQUIRED"}:
+        assert original_token is not None
         assert instance.token == original_token
         assert original_token not in json.dumps(result)
-        assert not instance.authority.authorized()
-    else:
-        assert instance.token is None
+        assert instance.session["session_id"] == session_id
+        assert instance.authorized() is False
+        assert instance.handle("logout")["status"] == "stopped"
+        with factory() as db:
+            assert db.get(Session, session_id).state == "REVOKED"
+    assert instance.token is None
 
 
 def test_logout_revokes_backend_and_profile_reload_delete(live):

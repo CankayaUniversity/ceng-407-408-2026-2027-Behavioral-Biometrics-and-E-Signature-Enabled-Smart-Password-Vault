@@ -13,6 +13,10 @@ from services.backend.app import main
 from services.backend.app.api import sessions
 from services.backend.app.database.base import Base
 from services.backend.app.models import BehavioralRiskEvent, SecurityEvent, Session, User
+from types import SimpleNamespace
+
+from apps.desktop.services.live_behavior import LiveBehaviorSession
+from packages.behavioral_ai.realtime.playback import synthetic_window
 
 
 @pytest.fixture
@@ -170,6 +174,81 @@ def test_concurrent_duplicate_delivery_commits_once(risk_api):
     with factory() as db:
         assert len(db.scalars(select(BehavioralRiskEvent)).all()) == 1
         assert len(db.scalars(select(SecurityEvent)).all()) == 1
+
+def test_desktop_sends_completed_windows_to_be11(
+    risk_api, tmp_path, monkeypatch
+):
+    client, factory = risk_api
+    url, headers, report = seed_session(factory)
+    session_url = url.removesuffix("/behavioral-risk-events")
+
+    session_response = client.get(session_url, headers=headers)
+    assert session_response.status_code == 200
+    session = session_response.json()
+
+    enrollment = SimpleNamespace(
+        paired=True,
+        enrolled=True,
+        uncertain=False,
+        device=object(),
+        registration={"user_id": report["claimed_user_id"]},
+        slot=object(),
+    )
+    live = LiveBehaviorSession(
+        enrollment,
+        client,
+        tmp_path / "profiles",
+        risk_threshold=2.0,
+    )
+    live.authority.session = session
+    live.authority.token = headers["Authorization"].removeprefix("Bearer ")
+
+    receipts = []
+    original_post = client.post
+
+    def capture_post(path, **kwargs):
+        response = original_post(path, **kwargs)
+        if path == url:
+            receipts.append((response.status_code, response.json()))
+        return response
+
+    monkeypatch.setattr(client, "post", capture_post)
+
+    window = synthetic_window(3)
+    for _ in range(2):
+        live.handle("start", {"mode": "enroll", "consent": True})
+        result = live.handle("samples", {"samples": window})
+        assert result["status"] == "enrollment_recorded"
+
+    assert live.handle("finish")["status"] == "ready"
+    assert live.service.profile_id is not None
+    assert receipts == []
+
+    live.handle("start", {"mode": "verify", "consent": True})
+    partial = live.handle("samples", {"samples": window[:1]})
+    assert partial["status"] == "insufficient_data"
+    assert receipts == []
+
+    first = live.handle("samples", {"samples": window[1:]})
+    second = live.handle("samples", {"samples": window})
+    assert first["status"] == second["status"] == "verified"
+    assert receipts == [
+        (202, {"status": "accepted", "sequence": 1}),
+        (202, {"status": "accepted", "sequence": 2}),
+    ]
+
+    with factory() as db:
+        events = db.scalars(
+            select(BehavioralRiskEvent)
+            .where(BehavioralRiskEvent.session_id == session["session_id"])
+            .order_by(BehavioralRiskEvent.sequence)
+        ).all()
+
+        assert [event.sequence for event in events] == [1, 2]
+        assert events[0].window_id != events[1].window_id
+        assert all(event.profile_id == live.service.profile_id for event in events)
+        assert all(event.quality == "scored" for event in events)
+        assert all(event.risk_level == "low" for event in events)
 
 def test_elevated_risk_marks_session_suspicious_and_preserves_expiry(risk_api):
     client, factory = risk_api

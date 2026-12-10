@@ -1,5 +1,6 @@
 const path = require("node:path");
-const { app, BrowserWindow, ipcMain, safeStorage } = require("electron");
+const { performance } = require("node:perf_hooks");
+const { app, BrowserWindow, ipcMain, powerMonitor, safeStorage } = require("electron");
 const { LiveBehaviorBridge } = require("./live-behavior.cjs");
 const { VaultBridge, operations } = require("./vault.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
@@ -7,6 +8,7 @@ const { EnrollmentBridge } = require("./enrollment.cjs");
 const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
 
+const VAULT_IDLE_MS = 5 * 60 * 1000;
 const DEV_URL = "http://127.0.0.1:5173";
 const isDevelopment = !app.isPackaged && process.argv.includes("--dev");
 
@@ -37,10 +39,45 @@ function createWindow() {
 
   const contents = window.webContents;
   let authChangesPending = 0;
-  const vault = new VaultBridge(path.join(app.getPath("userData"), "vaults"), enrollment, code => {
-    if (contents.isDestroyed()) return;
-    contents.send("vault:invalidated", code);
-    if (code === "UNAUTHORIZED_SESSION") contents.send("auth:invalidated");
+  let screenLocked = false;
+  let suspended = false;
+  let rendererUnavailable = false;
+  let lastActivity = performance.now();
+  const vault = new VaultBridge(
+    path.join(userData, "vaults"),
+    enrollment,
+    code => {
+      if (contents.isDestroyed()) return;
+      try {
+        contents.send("vault:invalidated", code);
+        if (code === "UNAUTHORIZED_SESSION") contents.send("auth:invalidated");
+      } catch {
+        if (!contents.isDestroyed()) contents.reload();
+      }
+    },
+    () => screenLocked || suspended || rendererUnavailable ||
+      performance.now() - lastActivity >= VAULT_IDLE_MS
+  );
+  const checkVaultPolicy = () => vault.enforceLocalPolicy();
+  const idleTimer = setInterval(checkVaultPolicy, 1000);
+  contents.on("input-event", () => {
+    checkVaultPolicy();
+    lastActivity = performance.now();
+  });
+  const lockScreen = () => { screenLocked = true; checkVaultPolicy(); };
+  const unlockScreen = () => { screenLocked = false; checkVaultPolicy(); };
+  const suspend = () => { suspended = true; checkVaultPolicy(); };
+  const resume = () => { suspended = false; checkVaultPolicy(); };
+  powerMonitor.on("lock-screen", lockScreen);
+  powerMonitor.on("unlock-screen", unlockScreen);
+  powerMonitor.on("suspend", suspend);
+  powerMonitor.on("resume", resume);
+  window.on("unresponsive", () => { rendererUnavailable = true; checkVaultPolicy(); });
+  window.on("responsive", () => { rendererUnavailable = false; checkVaultPolicy(); });
+  contents.on("render-process-gone", () => {
+    rendererUnavailable = true;
+    checkVaultPolicy();
+    enrollment.stop();
   });
   for (const operation of operations) {
     ipcMain.handle(`vault:${operation}`, (event, data) => {
@@ -144,6 +181,11 @@ function createWindow() {
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   window.on("closed", () => {
+    clearInterval(idleTimer);
+    powerMonitor.off("lock-screen", lockScreen);
+    powerMonitor.off("unlock-screen", unlockScreen);
+    powerMonitor.off("suspend", suspend);
+    powerMonitor.off("resume", resume);
     for (const operation of operations) ipcMain.removeHandler(`vault:${operation}`);
     live.stop();
     enrollment.stop();
@@ -155,7 +197,12 @@ function createWindow() {
   });
 
   window.setMenuBarVisibility(false);
-  window.webContents.on("did-start-loading", () => { live.stop(); enrollment.stop(); behavior.stop(); });
+  contents.on("did-start-loading", () => {
+    rendererUnavailable = false;
+    live.stop();
+    enrollment.stop();
+    behavior.stop();
+  });
 
   window.once("ready-to-show", () => {
     window.show();

@@ -3,7 +3,11 @@
 Credentials, signing and profile identity stay in this process. AI output is
 never used to grant a session or vault permission.
 """
+from datetime import datetime, timezone
 
+import httpx
+
+from packages.behavioral_ai.realtime.risk_events import RiskEventBuilder
 from uuid import uuid4
 
 from apps.desktop.services.desktop_session import DesktopSession
@@ -11,13 +15,23 @@ from packages.behavioral_ai.realtime.service import MonitoringService, ProfileSt
 
 
 class LiveBehaviorSession:
-    def __init__(self, enrollment, client, directory, authority=None):
+    def __init__(
+        self, enrollment, client, directory, authority=None, *, risk_threshold=None
+    ):
         self.enrollment = enrollment
         self.client = client
-        self.service = MonitoringService(ProfileStore(directory), threshold=3.0)
+        self.service = MonitoringService(
+            ProfileStore(directory),
+            threshold=3.0 if risk_threshold is None else risk_threshold,
+        )
         self.authority = authority or DesktopSession(enrollment, client)
-        self.authority.on_clear = self.service.logout
+        self.risk_reporting_enabled = risk_threshold is not None
+        self.risk_events = None
+        self.authority.on_clear = self.clear_monitoring
 
+    def clear_monitoring(self):
+        self.risk_events = None
+        self.service.logout()
     @property
     def session(self):
         return self.authority.session
@@ -59,7 +73,46 @@ class LiveBehaviorSession:
             return self.result("re_enrollment_required" if result["reason"] == "RE_ENROLLMENT_REQUIRED" else "login_failed")
         bound = self.service.bind(self.authority.session["user_id"], "scoped-input")
         return self.result(observation=bound)
+    def report_observation(self, observation):
+        if not self.risk_reporting_enabled or not self.session or not self.token:
+            return False
 
+        session_id = self.session["session_id"]
+        user_id = self.session["user_id"]
+        if self.risk_events is None or self.risk_events.session_id != session_id:
+            self.risk_events = RiskEventBuilder(
+                session_id, user_id, source="scoped-input"
+            )
+
+        profile_id = self.service.profile_id
+        if observation["status"] == "verified" and profile_id is None:
+            observation = {"status": "profile_unavailable"}
+
+        event = self.risk_events.build(
+            observation,
+            observed_at=datetime.now(timezone.utc),
+            profile_id=profile_id,
+        )
+        if event is None:
+            return False
+
+        try:
+            response = self.client.post(
+                f"/v1/sessions/{session_id}/behavioral-risk-events",
+                json=event,
+                headers={"Authorization": f"Bearer {self.token}"},
+            )
+            if response.status_code != 202:
+                return False
+
+            receipt = response.json()
+            return (
+                isinstance(receipt, dict)
+                and receipt.get("status") == "accepted"
+                and receipt.get("sequence") == event["sequence"]
+            )
+        except (httpx.RequestError, ValueError):
+            return False
     def handle(self, command, data=None):
         data = data if isinstance(data, dict) else {}
         if command == "login":
@@ -80,11 +133,24 @@ class LiveBehaviorSession:
             result = self.service.start(str(uuid4()), data.get("mode"), consent=data.get("consent"))
             return self.result(observation=result)
         if command == "samples":
+            verifying = self.service.mode == "verify"
             result = self.service.ingest(data.get("samples"))
-            # Each enrollment recording contributes one complete window. A new
-            # explicit recording gets a fresh ID; partial recordings never join.
-            if self.service.mode == "enroll" and result["status"] in {"enrollment_recorded", "insufficient_coverage"}:
+
+            if verifying and result["status"] in {
+                "verified",
+                "insufficient_coverage",
+                "invalid_samples",
+                "invalid_features",
+                "invalid_score",
+            }:
+                self.report_observation(result)
+
+            if self.service.mode == "enroll" and result["status"] in {
+                "enrollment_recorded",
+                "insufficient_coverage",
+            }:
                 self.service.pause()
+
             return self.result(observation=result)
         self.service.pause()
         return self.result("invalid_command")

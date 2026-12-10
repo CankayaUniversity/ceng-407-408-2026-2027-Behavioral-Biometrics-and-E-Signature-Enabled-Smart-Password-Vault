@@ -700,12 +700,34 @@ def test_reauth_retry_replaces_challenge_and_preserves_session_expiry(signed_log
 @pytest.mark.parametrize("event", [
     "success", "failed_scan", "retry", "new_risk", "revoked", "expired", "challenge_timeout",
 ])
-def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, event):
+def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, event, tmp_path):
     client, factory, sid, login_proof, device = signed_login_with_device
     login = client.post("/v1/auth/verify", json=login_proof)
     assert login.status_code == 200, login.text
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     url = f"/v1/sessions/{sid}"
+    if event == "success":
+        from packages.security.crypto.config import Argon2Config
+        from packages.security.vault.lifecycle import AuthorizedVault, VaultState
+        from packages.security.vault.service import VaultLockedError, VaultService
+        from packages.security.vault.session_authority import BackendSessionAuthority
+        from packages.security.vault.storage import JsonVaultStorage
+
+        client.base_url = "https://testserver"
+        authority = BackendSessionAuthority(
+            client=client, session_id=sid, user_id=login.json()["session"]["user_id"],
+            bearer_token=login.json()["access_token"],
+        )
+        backend = VaultService(
+            JsonVaultStorage(tmp_path / "vault.json"),
+            Argon2Config(memory_cost_kib=8192, time_cost=1, parallelism=1),
+        )
+        vault = AuthorizedVault(
+            backend, authority.permitted, vault_exists=False, session_generation=authority.generation,
+        )
+        vault.create_vault("synthetic-master-password")
+        vault.unlock_vault("synthetic-master-password")
+        assert backend.is_unlocked
     with factory.begin() as db:
         session = db.get(Session, sid)
         expiry = session.expires_at
@@ -747,6 +769,13 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
         assert result.json()["session"]["session_id"] == sid
         assert "access_token" not in result.json()
         assert client.get(url, headers=headers).json()["state"] == "TRUSTED"
+        assert not vault.unlocked_generation_matches(authority.generation())
+        assert vault.protected_status() is VaultState.LOCKED
+        assert not backend.is_unlocked
+        with pytest.raises(VaultLockedError):
+            vault.list_credentials()
+        vault.unlock_vault("synthetic-master-password")
+        assert vault.list_credentials() == []
     if event in ("success", "failed_scan"):
         assert client.post("/v1/auth/verify", headers=headers, json=proof).status_code == 409
     with factory() as db:
@@ -810,3 +839,20 @@ def test_desktop_observes_be12_restriction_until_trusted_attempt_handoff(signed_
     assert not desktop.authorized()
     assert desktop.logout()["state"] == "SIGNED_OUT"
     assert client.get(url, headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize("state", ["SUSPICIOUS", "REAUTH_REQUIRED", "LOCKED", "UNKNOWN"])
+def test_audit_api_refuses_restricted_sessions_but_allows_recoverable_status(signed_login, state):
+    client, factory, sid, proof = signed_login
+    login = client.post("/v1/auth/verify", json=proof)
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    with factory.begin() as db:
+        db.get(Session, sid).state = state
+    url = f"/v1/sessions/{sid}"
+    denied = client.get(f"{url}/audit-events", headers=headers)
+    assert denied.status_code == 401
+    assert denied.json()["error"]["code"] == "UNAUTHORIZED"
+    assert client.get(url, headers=headers).status_code == (401 if state == "UNKNOWN" else 200)
+    if state in {"SUSPICIOUS", "REAUTH_REQUIRED"}:
+        assert client.post(f"{url}/revoke", headers=headers).status_code == 200

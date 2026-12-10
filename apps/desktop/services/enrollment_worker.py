@@ -5,15 +5,18 @@ export or restore a paired device through the private worker pipe.
 """
 
 import json
+import math
 import os
 import sys
 import signal
 from base64 import b64decode, b64encode, urlsafe_b64encode
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import UUID
 
 import httpx
 
+from packages.behavioral_ai.features import FEATURE_VERSION
 from packages.device_protocol.fingerprint.models import FingerSlot
 from packages.device_protocol.simulator.enrollment_service import FingerprintEnrollmentService
 from packages.device_protocol.simulator.mock_device import MockFingerprintDevice
@@ -330,6 +333,39 @@ class EnrollmentWorker:
 
 
 
+def load_risk_threshold() -> float | None:
+    report_path = os.environ.get("BEHAVIORAL_CALIBRATION_REPORT")
+    if not report_path:
+        return None
+
+    try:
+        report = json.loads(Path(report_path).read_text(encoding="utf-8"))
+        if (
+            type(report["report_version"]) is not int
+            or report["report_version"] != 1
+            or report["feature_version"] != FEATURE_VERSION
+            or report["model"]["name"] != "standardized-rms-baseline-v1"
+            or report["protocol"]["acceptance_rule"] != "distance <= threshold"
+        ):
+            raise ValueError("Incompatible calibration report")
+
+        threshold = report["calibration"]["threshold"]
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not math.isfinite(threshold)
+            or threshold < 0
+        ):
+            raise ValueError("Invalid calibration threshold")
+        return float(threshold)
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        print(
+            "Behavioral risk reporting disabled: invalid calibration report.",
+            file=sys.stderr,
+        )
+        return None
+
+
 def main():
     def terminate(_signal, _frame):
         raise SystemExit(0)
@@ -341,7 +377,15 @@ def main():
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=5.0, trust_env=False, follow_redirects=False) as client:
         worker = EnrollmentWorker(client)
         authority = DesktopSession(worker, client)
-        live = LiveBehaviorSession(worker, client, sys.argv[1], authority=authority) if len(sys.argv) == 2 else None
+        live = None
+        if len(sys.argv) == 2:
+            live = LiveBehaviorSession(
+                worker,
+                client,
+                sys.argv[1],
+                authority=authority,
+                risk_threshold=load_risk_threshold(),
+            )
         try:
             for line in sys.stdin:
                 request = {}
@@ -369,7 +413,7 @@ def main():
                                 "session_id": authority.session["session_id"],
                                 "user_id": authority.session["user_id"],
                                 "bearer_token": authority.token,
-                            }}
+                            }, "last_reauth_at": authority.session.get("last_reauth_at")}
                     elif isinstance(command, str) and command.startswith("auth_"):
                         result = authority.handle(command[5:], request.get("data"))
                     elif isinstance(command, str) and command.startswith("live_") and live:
