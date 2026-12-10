@@ -5,7 +5,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock, Thread
 from typing import BinaryIO
 
 import httpx
@@ -61,10 +61,37 @@ def _session_binding(source: BinaryIO) -> dict:
     return data
 
 
-def serve(adapter: VaultAdapter, source: BinaryIO, sink: BinaryIO) -> None:
-    """Keep reading control messages while one vault operation is in flight."""
+def serve(
+    adapter: VaultAdapter, source: BinaryIO, sink: BinaryIO, *, policy_interval: float = 5,
+) -> None:
+    """Read control messages and check policy even while the vault is idle."""
     output = Lock()
+    stopped = Event()
     busy = False
+
+    def watch_policy() -> None:
+        while not stopped.wait(policy_interval):
+            try:
+                permitted = adapter.session_permitted()
+            except Exception:
+                permitted = False
+            if permitted:
+                continue
+            invalidated = False
+            try:
+                with output:
+                    if stopped.is_set() or adapter.retired:
+                        return
+                    adapter.invalidate_session()
+                    invalidated = True
+                    _write_response(sink, {"version": VERSION, "event": "session_invalidated"})
+            except OSError:
+                # A disconnected native host cannot receive the event.
+                pass
+            finally:
+                if invalidated:
+                    adapter.retire(shutdown=True)
+            return
 
     def send(response: dict, *, operation_finished: bool = False) -> None:
         nonlocal busy
@@ -78,6 +105,8 @@ def serve(adapter: VaultAdapter, source: BinaryIO, sink: BinaryIO) -> None:
     def run(request: VaultRequest) -> None:
         send(adapter.dispatch(request), operation_finished=True)
 
+    watcher = Thread(target=watch_policy, name="vault-policy")
+    watcher.start()
     with ThreadPoolExecutor(max_workers=1) as executor:
         try:
             while True:
@@ -110,8 +139,10 @@ def serve(adapter: VaultAdapter, source: BinaryIO, sink: BinaryIO) -> None:
                 else:
                     send(failure(request.request_id, "BUSY"))
         finally:
+            stopped.set()
             if not adapter.retired:
                 adapter.retire(shutdown=True)
+            watcher.join()
 
 
 def main() -> int:

@@ -25,19 +25,22 @@ class VaultAdapter:
         self._retired = Event()
         self._authority = authority
         self._vault = AuthorizedVault(
-            service, self._permitted, vault_exists=vault_exists, session_generation=authority.generation,
+            service, self.session_permitted, vault_exists=vault_exists, session_generation=authority.generation,
         )
 
     @property
     def retired(self) -> bool:
         return self._retired.is_set()
 
-    def _permitted(self) -> bool:
+    def session_permitted(self) -> bool:
         return not self.retired and self._authority.permitted()
 
-    def retire(self, *, shutdown: bool = False) -> None:
+    def invalidate_session(self) -> None:
         self._retired.set()
         self._authority.close()
+
+    def retire(self, *, shutdown: bool = False) -> None:
+        self.invalidate_session()
         if shutdown:
             self._vault.shutdown()
         else:

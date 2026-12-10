@@ -41,3 +41,27 @@ test("worker operations and invalid inputs are rejected before session lookup", 
       code: "INVALID_REQUEST",
     })
 })
+
+test("native inactivity denies new operations and invalidates pending binding", async () => {
+  let restricted = false
+  let resolveBinding
+  const invalidations = []
+  const bridge = new VaultBridge(
+    null,
+    { call: () => new Promise((resolve) => { resolveBinding = resolve }) },
+    (code) => invalidations.push(code),
+    () => restricted
+  )
+
+  const pending = bridge.call("unlock", { master_password: "test-password" })
+  await new Promise((resolve) => setImmediate(resolve))
+  restricted = true
+  assert.equal(bridge.enforceLocalPolicy(), false)
+  assert.deepEqual(await bridge.call("status"), { ok: false, code: "VAULT_LOCKED" })
+
+  restricted = false
+  resolveBinding({ binding: { user_id: "test-user" } })
+  assert.deepEqual(await pending, { ok: false, code: "VAULT_LOCKED" })
+  assert.deepEqual(invalidations, ["VAULT_LOCKED"])
+  assert.equal(bridge.child, null)
+})
