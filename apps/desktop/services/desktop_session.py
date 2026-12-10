@@ -16,6 +16,9 @@ from packages.device_protocol.protocol.reauthentication import (
 RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
 
 
+RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
+
+
 class DesktopSession:
     def __init__(self, enrollment, client):
         self.enrollment = enrollment
@@ -108,6 +111,7 @@ class DesktopSession:
                 self.clear("EXPIRED", "SESSION_EXPIRED")
                 return False
             if data["state"] in RECOVERABLE_STATES and data.get("revoked_at") is None:
+                # Keep the original bearer private for BE-12 recovery and logout.
                 newly_restricted = self.state not in RECOVERABLE_STATES
                 self.session = data
                 self.expires_at = data["expires_at"]
@@ -125,6 +129,7 @@ class DesktopSession:
                 if state == "LOCKED":
                     self.expires_at = data["expires_at"]
                 return False
+            # Polling alone cannot grant a new vault binding after restriction.
             if self.state in RECOVERABLE_STATES and (
                 confirmed_reauth is None or data.get("last_reauth_at") != confirmed_reauth
             ):

@@ -77,6 +77,7 @@ function createWindow() {
   window.on("responsive", () => { rendererUnavailable = false; checkVaultPolicy(); });
   contents.on("render-process-gone", () => {
     rendererUnavailable = true;
+    checkVaultPolicy();
     enrollment.stop();
   });
   for (const operation of operations) {
