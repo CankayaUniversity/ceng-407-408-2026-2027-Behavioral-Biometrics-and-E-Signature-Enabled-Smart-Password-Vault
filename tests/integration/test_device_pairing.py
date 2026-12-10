@@ -696,9 +696,15 @@ def test_reauth_retry_replaces_challenge_and_preserves_session_expiry(signed_log
 
 
 @pytest.mark.parametrize("event", [
-    "success", "failed_scan", "retry", "new_risk", "revoked", "expired", "challenge_timeout",
+    "success", "failed_scan", "retry", "new_risk", "new_risk_multi_window",
+    "revoked", "expired", "challenge_timeout",
 ])
-def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, event):
+def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, event, monkeypatch):
+    if event == "new_risk_multi_window":
+        from packages.behavioral_ai.realtime.suspicious_activity import EvidencePolicy
+        from services.backend.app import behavioral_risk_service
+
+        monkeypatch.setattr(behavioral_risk_service, "EVIDENCE_POLICY", EvidencePolicy())
     client, factory, sid, login_proof, device = signed_login_with_device
     login = client.post("/v1/auth/verify", json=login_proof)
     assert login.status_code == 200, login.text
@@ -722,7 +728,7 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
 
     if event == "retry":
         assert client.post("/v1/auth/challenges", headers=headers, json=request).status_code == 201
-    elif event == "new_risk":
+    elif event in {"new_risk", "new_risk_multi_window"}:
         report = dict(schema_version=1, claimed_user_id=user_id, sequence=1,
                       window_id=str(uuid4()), profile_id=str(uuid4()), quality="scored",
                       observed_at=datetime.now(timezone.utc).isoformat(),
@@ -739,7 +745,7 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
                 db.get(AuthChallenge, challenge.challenge_id).expires_at = past
 
     result = client.post("/v1/auth/verify", headers=headers, json=proof)
-    expected = {"success": 200, "retry": 409, "new_risk": 409}
+    expected = {"success": 200, "retry": 409, "new_risk": 409, "new_risk_multi_window": 409}
     assert result.status_code == expected.get(event, 401), result.text
     if event == "success":
         assert result.json()["session"]["session_id"] == sid
