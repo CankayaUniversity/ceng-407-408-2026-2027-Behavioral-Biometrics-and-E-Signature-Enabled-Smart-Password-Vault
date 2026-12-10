@@ -5,7 +5,7 @@ import {
   AlertTitle,
 } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
-import { isRestricted } from "../auth/session-controller"
+import { canReauthenticate } from "../auth/session-controller"
 import type {
   AuthSnapshot,
   SessionController,
@@ -36,7 +36,7 @@ const securityMessages: Record<SessionState, [string, string]> = {
   ],
   LOCKED: [
     "Session locked",
-    "Credential access is blocked until session authorization is restored.",
+    "Credential access is blocked. Start a fresh sign-in.",
   ],
   REAUTH_REQUIRED: [
     "Reauthentication required",
@@ -109,7 +109,7 @@ export function SecurityAlert({
   }, [attempt, session])
 
   const [title, description] = securityMessages[auth.state]
-  const restricted = isRestricted(auth.state)
+  const recoverable = canReauthenticate(auth.state)
   const active = ["requesting", "waiting", "verifying"].includes(phase)
   return (
     <section aria-label="Session security" className="space-y-3">
@@ -125,18 +125,19 @@ export function SecurityAlert({
         </AlertTitle>
         <AlertDescription>{description}</AlertDescription>
       </Alert>
-      {restricted && !api && (
+      {recoverable && !api && (
         <p className="text-sm text-muted-foreground">
-          In-session verification is unavailable in this build. You can start a
-          fresh sign-in.
+          The desktop simulator bridge does not support in-session verification
+          yet. You can start a fresh sign-in.
         </p>
       )}
       {api &&
-        (restricted || (auth.state === "TRUSTED" && phase === "confirmed")) && (
+        (recoverable ||
+          (auth.state === "TRUSTED" && phase === "confirmed")) && (
           <p role="status">{attemptMessages[phase]}</p>
         )}
       <div className="flex flex-wrap gap-2">
-        {restricted && (
+        {recoverable && (
           <Button
             disabled={!api || !auth.device_ready || auth.busy || active}
             onClick={() => void attempt.start()}
@@ -144,12 +145,12 @@ export function SecurityAlert({
             {phase === "ready" ? "Start verification" : "Retry verification"}
           </Button>
         )}
-        {restricted && phase === "waiting" && (
+        {recoverable && phase === "waiting" && (
           <Button onClick={() => void attempt.verify()}>
             Confirm simulated fingerprint
           </Button>
         )}
-        {restricted && active && (
+        {recoverable && active && (
           <Button variant="outline" onClick={attempt.cancel}>
             Cancel verification
           </Button>

@@ -1,6 +1,7 @@
 from base64 import urlsafe_b64encode
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from apps.desktop.services.desktop_session import DesktopSession
 from packages.device_protocol.fingerprint.models import FingerSlot
 from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 from packages.device_protocol.simulator.mock_device import MockFingerprintDevice
@@ -753,3 +755,58 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
         assert session.state == states.get(event, "REAUTH_REQUIRED")
         assert session.expires_at == expiry
         assert (session.last_reauth_at is not None) == (event == "success")
+
+
+def test_desktop_observes_be12_restriction_until_trusted_attempt_handoff(signed_login_with_device):
+    client, _, session_id, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200
+    body = login.json()
+    snapshot = body["session"]
+    user_id = snapshot["user_id"]
+    token = body["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    url = f"/v1/sessions/{session_id}"
+    enrollment = SimpleNamespace(
+        paired=True, enrolled=True, uncertain=False, device=device,
+        registration={"user_id": user_id}, slot=FingerSlot.RIGHT_INDEX,
+    )
+    desktop = DesktopSession(enrollment, client)
+    desktop.session, desktop.token = snapshot, token
+    assert desktop.authorized()
+
+    report = dict(
+        schema_version=1, claimed_user_id=user_id, sequence=1, window_id=str(uuid4()),
+        profile_id=str(uuid4()), quality="scored", source="scoped-input",
+        observed_at=datetime.now(timezone.utc).isoformat(), risk_level="elevated",
+    )
+    assert client.post(f"{url}/behavioral-risk-events", headers=headers, json=report).status_code == 202
+    restricted = desktop.status()
+    assert restricted["state"] == "SUSPICIOUS"
+    assert restricted["authenticated"] is False
+    assert restricted["expires_at"] == snapshot["expires_at"]
+    assert "access_token" not in restricted and "session_id" not in restricted
+
+    # The test drives the real BE-12 API on behalf of a future trusted caller.
+    issued = client.post("/v1/auth/challenges", headers=headers, json=dict(
+        purpose="reauthentication", session_id=session_id, user_id=user_id, device_id=device.device_id,
+    ))
+    assert issued.status_code == 201
+    assert desktop.status()["state"] == "REAUTH_REQUIRED"
+    assert not desktop.authorized()
+    challenge = AuthenticationChallenge(**issued.json()["challenge"])
+    proof = asdict(device.respond_to_challenge(challenge, FingerSlot.RIGHT_INDEX, scan_success=True))
+    wrong_device = client.post("/v1/auth/verify", headers=headers, json={
+        **proof, "device_id": "different-test-device",
+    })
+    assert wrong_device.status_code == 401
+    assert wrong_device.json()["error"]["code"] == "DEVICE_MISMATCH"
+    result = client.post("/v1/auth/verify", headers=headers, json=proof)
+    assert result.status_code == 200
+    assert client.get(url, headers=headers).json()["state"] == "TRUSTED"
+
+    # The APP-05 status path cannot substitute for DEV-12's completion.
+    assert desktop.status()["state"] == "REAUTH_REQUIRED"
+    assert not desktop.authorized()
+    assert desktop.logout()["state"] == "SIGNED_OUT"
+    assert client.get(url, headers=headers).status_code == 401
