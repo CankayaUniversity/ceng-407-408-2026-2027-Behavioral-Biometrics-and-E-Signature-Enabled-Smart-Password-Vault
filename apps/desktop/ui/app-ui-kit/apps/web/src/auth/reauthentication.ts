@@ -1,6 +1,10 @@
 /** UI adapter for the trusted host. IDs are opaque attempt handles. */
+type ChallengeReply =
+  | { attemptId: string; expiresAt: number }
+  | { result: "failed" | "unavailable" }
+
 export interface ReauthenticationAPI {
-  begin(signal: AbortSignal): Promise<{ attemptId: string; expiresAt: number }>
+  begin(signal: AbortSignal): Promise<ChallengeReply>
   verify(
     attemptId: string,
     signal: AbortSignal
@@ -9,8 +13,11 @@ export interface ReauthenticationAPI {
 }
 
 interface DesktopReauthentication {
-  begin(flowId: string): Promise<{ attemptId: string; expiresAt: number }>
-  verify(flowId: string, attemptId: string): Promise<{
+  begin(flowId: string): Promise<ChallengeReply>
+  verify(
+    flowId: string,
+    attemptId: string
+  ): Promise<{
     result: "verified" | "failed" | "expired" | "unavailable"
   }>
   cancel(flowId: string): Promise<unknown>
@@ -32,9 +39,13 @@ export function desktopReauthenticationAPI(
     begin(signal) {
       const flow = crypto.randomUUID().replaceAll("-", "")
       flows.set(signal, flow)
-      signal.addEventListener("abort", () => {
-        void host.cancel(flow).catch(() => {})
-      }, { once: true })
+      signal.addEventListener(
+        "abort",
+        () => {
+          void host.cancel(flow).catch(() => {})
+        },
+        { once: true }
+      )
       return host.begin(flow)
     },
     async verify(attemptId, signal) {
@@ -74,12 +85,18 @@ export class ReauthenticationAttempt {
   private listeners = new Set<() => void>()
   private api: ReauthenticationAPI | undefined
   private context: () => string | null
-  private confirm: (current: () => boolean) => Promise<boolean>
+  private confirm: (
+    current: () => boolean,
+    finish?: () => Promise<boolean>
+  ) => Promise<boolean>
 
   constructor(
     api: ReauthenticationAPI | undefined,
     context: () => string | null,
-    confirm: (current: () => boolean) => Promise<boolean>
+    confirm: (
+      current: () => boolean,
+      finish?: () => Promise<boolean>
+    ) => Promise<boolean>
   ) {
     this.api = api
     this.context = context
@@ -140,6 +157,10 @@ export class ReauthenticationAttempt {
       if (this.active !== attempt) return
       if (context !== this.context()) return this.finish("cancelled")
       if (Date.now() >= this.deadline) return this.finish("timeout")
+      if (challenge && "result" in challenge)
+        return this.finish(
+          challenge.result === "unavailable" ? "unavailable" : "failed"
+        )
       if (
         typeof challenge?.attemptId !== "string" ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(challenge.attemptId) ||
@@ -187,13 +208,14 @@ export class ReauthenticationAttempt {
         )
       }
       this.confirming = attempt
-      const confirmed = await this.confirm(current)
-      const finished = confirmed && (
-        !this.api.finish || await this.api.finish(challenge.attemptId, attempt.signal)
+      const finish = this.api.finish
+      const confirmed = await this.confirm(
+        current,
+        finish ? () => finish(challenge.attemptId, attempt.signal) : undefined
       )
       if (this.active === attempt) {
         this.finish(
-          finished ? "confirmed" : Date.now() >= limit ? end() : "failed"
+          confirmed ? "confirmed" : Date.now() >= limit ? end() : "failed"
         )
       }
     } catch {
