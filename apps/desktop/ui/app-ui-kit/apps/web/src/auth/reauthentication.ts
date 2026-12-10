@@ -1,10 +1,53 @@
-/** UI adapter for a future trusted host. IDs are opaque attempt handles. */
+/** UI adapter for the trusted host. IDs are opaque attempt handles. */
 export interface ReauthenticationAPI {
   begin(signal: AbortSignal): Promise<{ attemptId: string; expiresAt: number }>
   verify(
     attemptId: string,
     signal: AbortSignal
   ): Promise<"verified" | "failed" | "expired" | "unavailable">
+  finish?(attemptId: string, signal: AbortSignal): Promise<boolean>
+}
+
+interface DesktopReauthentication {
+  begin(flowId: string): Promise<{ attemptId: string; expiresAt: number }>
+  verify(flowId: string, attemptId: string): Promise<{
+    result: "verified" | "failed" | "expired" | "unavailable"
+  }>
+  cancel(flowId: string): Promise<unknown>
+  finish(flowId: string, attemptId: string): Promise<{ result: string }>
+}
+
+declare global {
+  interface Window {
+    desktopReauth?: DesktopReauthentication
+  }
+}
+
+export function desktopReauthenticationAPI(
+  host: DesktopReauthentication | undefined
+): ReauthenticationAPI | undefined {
+  if (!host) return undefined
+  const flows = new WeakMap<AbortSignal, string>()
+  return {
+    begin(signal) {
+      const flow = crypto.randomUUID().replaceAll("-", "")
+      flows.set(signal, flow)
+      signal.addEventListener("abort", () => {
+        void host.cancel(flow).catch(() => {})
+      }, { once: true })
+      return host.begin(flow)
+    },
+    async verify(attemptId, signal) {
+      const flow = flows.get(signal)
+      if (!flow || signal.aborted) return "failed"
+      return (await host.verify(flow, attemptId)).result
+    },
+    async finish(attemptId, signal) {
+      const flow = flows.get(signal)
+      if (!flow || signal.aborted) return false
+      return (await host.finish(flow, attemptId)).result === "finished"
+    },
+  }
 }
 
 export type AttemptPhase =
@@ -145,9 +188,12 @@ export class ReauthenticationAttempt {
       }
       this.confirming = attempt
       const confirmed = await this.confirm(current)
+      const finished = confirmed && (
+        !this.api.finish || await this.api.finish(challenge.attemptId, attempt.signal)
+      )
       if (this.active === attempt) {
         this.finish(
-          confirmed ? "confirmed" : Date.now() >= limit ? end() : "failed"
+          finished ? "confirmed" : Date.now() >= limit ? end() : "failed"
         )
       }
     } catch {

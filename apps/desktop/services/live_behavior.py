@@ -30,7 +30,8 @@ class LiveBehaviorSession:
         self.authority.on_clear = self.clear_monitoring
 
     def clear_monitoring(self):
-        self.risk_events = None
+        if self.authority.session is None:
+            self.risk_events = None
         self.service.logout()
     @property
     def session(self):

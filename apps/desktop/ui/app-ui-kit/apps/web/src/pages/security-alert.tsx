@@ -12,6 +12,7 @@ import type {
   SessionState,
 } from "../auth/session-controller"
 import { ReauthenticationAttempt } from "../auth/reauthentication"
+import { desktopReauthenticationAPI } from "../auth/reauthentication"
 import type {
   AttemptPhase,
   ReauthenticationAPI,
@@ -87,10 +88,11 @@ export function SecurityAlert({
   onLogin: () => void
   api?: ReauthenticationAPI
 }) {
+  const [hostAPI] = useState(() => api ?? desktopReauthenticationAPI(window.desktopReauth))
   const [attempt] = useState(
     () =>
       new ReauthenticationAttempt(
-        api,
+        hostAPI,
         () => session.reauthenticationContext(),
         session.confirmReauthentication
       )
@@ -125,13 +127,13 @@ export function SecurityAlert({
         </AlertTitle>
         <AlertDescription>{description}</AlertDescription>
       </Alert>
-      {recoverable && !api && (
+      {recoverable && !hostAPI && (
         <p className="text-sm text-muted-foreground">
           The desktop simulator bridge does not support in-session verification
           yet. You can start a fresh sign-in.
         </p>
       )}
-      {api &&
+      {hostAPI &&
         (recoverable ||
           (auth.state === "TRUSTED" && phase === "confirmed")) && (
           <p role="status">{attemptMessages[phase]}</p>
@@ -139,7 +141,7 @@ export function SecurityAlert({
       <div className="flex flex-wrap gap-2">
         {recoverable && (
           <Button
-            disabled={!api || !auth.device_ready || auth.busy || active}
+            disabled={!hostAPI || !session.reauthenticationContext() || active}
             onClick={() => void attempt.start()}
           >
             {phase === "ready" ? "Start verification" : "Retry verification"}

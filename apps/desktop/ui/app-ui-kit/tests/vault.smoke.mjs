@@ -212,6 +212,35 @@ try {
     )
   }
 
+  execFileSync(
+    python,
+    ["-c", `
+from services.backend.app.database.connection import SessionLocal
+from services.backend.app.models import Session
+from sqlalchemy import update
+with SessionLocal.begin() as db:
+    db.execute(update(Session).where(Session.state == "TRUSTED").values(state="SUSPICIOUS"))
+`],
+    { cwd: repository, env }
+  )
+  await button("Security Status").click()
+  await button("Start verification").click()
+  await button("Confirm simulated fingerprint").waitFor()
+  await button("Cancel verification").click()
+  await button("Confirm simulated fingerprint").waitFor({ state: "hidden" })
+  assert.equal((await page.evaluate(() => window.desktopVault.status())).code, "UNAUTHORIZED_SESSION")
+  await button("Retry verification").click()
+  await button("Confirm simulated fingerprint").click()
+  await page.getByRole("status").filter({ hasText: "Session authorization restored" }).waitFor()
+  await button("Vault").click()
+  await button("Check vault status").click()
+  await status("Vault locked.")
+  await unlock(master)
+  await status("Vault unlocked.")
+  await button("Reveal").click()
+  await vault.getByText(updated, { exact: false }).waitFor()
+  console.log("DEV-12 real backend/device reauthentication restored the session and required a fresh vault unlock.")
+
   await button("Sign out of application").click()
   await page.getByRole("heading", { name: "Login", exact: true }).waitFor()
   await page

@@ -43,4 +43,6 @@ def test_restricted_session_status_never_preserves_vault_authorization(status, b
     assert (session.session is not None) == recoverable
     assert session.token == ("fixture-credential" if recoverable else None)
     assert "fixture-credential" not in str(reply)
+    if recoverable:
+        assert session.session["state"] == expected
     assert cleared == [True]

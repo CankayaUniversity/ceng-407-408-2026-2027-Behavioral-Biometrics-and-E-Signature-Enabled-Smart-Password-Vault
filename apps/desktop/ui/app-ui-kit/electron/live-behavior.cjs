@@ -20,6 +20,9 @@ class LiveBehaviorBridge {
         "auth-complete",
         "auth-status",
         "auth-logout",
+        "auth-reauth_begin",
+        "auth-reauth_verify",
+        "auth-reauth_cancel",
         "login",
         "status",
         "start",
@@ -37,7 +40,7 @@ class LiveBehaviorBridge {
     if (["samples", "status", "auth-status"].includes(command) && this.pending)
       return Promise.resolve({ status: "busy" })
     if (!["samples", "status", "auth-status"].includes(command)) this.stop()
-    const terminal = command === "auth-logout" || command === "logout"
+    const terminal = ["auth-logout", "logout", "auth-reauth_cancel"].includes(command)
     const generation = this.generation
     this.pending++
     const task = this.tail

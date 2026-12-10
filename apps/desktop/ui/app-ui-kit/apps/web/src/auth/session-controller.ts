@@ -166,10 +166,13 @@ export class SessionController {
   }
   refresh = () => this.checkStatus()
 
-  confirmReauthentication = (current: () => boolean) =>
-    this.reauthenticationContext() && current()
+  confirmReauthentication = async (current: () => boolean) => {
+    while (this.polling && current())
+      await new Promise(resolve => setTimeout(resolve, 25))
+    return this.reauthenticationContext() && current()
       ? this.checkStatus(current)
-      : Promise.resolve(false)
+      : false
+  }
 
   private async checkStatus(current?: () => boolean): Promise<boolean> {
     this.expireLocally()

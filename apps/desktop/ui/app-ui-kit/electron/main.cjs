@@ -39,6 +39,7 @@ function createWindow() {
 
   const contents = window.webContents;
   let authChangesPending = 0;
+  let reauthFlow = null;
   let screenLocked = false;
   let suspended = false;
   let rendererUnavailable = false;
@@ -82,7 +83,7 @@ function createWindow() {
   for (const operation of operations) {
     ipcMain.handle(`vault:${operation}`, (event, data) => {
       if (!trusted(event)) throw new Error("Untrusted vault request");
-      if (authChangesPending && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
+      if ((authChangesPending || reauthFlow) && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
       return vault.call(operation, data);
     });
   }
@@ -149,6 +150,7 @@ function createWindow() {
         payload = { samples: data.samples };
       }
       if (!["login", "logout"].includes(command)) return live.call(command, payload);
+      reauthFlow = null;
       authChangesPending++;
       void vault.retire();
       return live.call(command, payload).finally(() => { authChangesPending--; });
@@ -162,6 +164,7 @@ function createWindow() {
         return { state: "FAILED", authenticated: false, reason: "INVALID_SCAN_REQUEST" };
       }
       if (command !== "status") {
+        reauthFlow = null;
         authChangesPending++;
         void vault.retire();
       }
@@ -171,11 +174,63 @@ function createWindow() {
       }).finally(() => { if (command !== "status") authChangesPending--; });
     });
   }
+  const reauthCommands = ["begin", "verify", "cancel", "finish"];
+  const validHandle = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+  for (const command of reauthCommands) {
+    ipcMain.handle(`reauth:${command}`, async (event, data) => {
+      if (!trusted(event)) throw new Error("Untrusted reauthentication request");
+      if (!validHandle(data?.flowId)) return { result: "failed" };
+      if (command === "begin") {
+        if (reauthFlow || authChangesPending) return { result: "unavailable" };
+        const flow = { id: data.flowId, phase: "requesting" };
+        reauthFlow = flow;
+        void vault.retire();
+        const reply = await live.call("auth-reauth_begin");
+        if (reauthFlow !== flow) return { result: "failed" };
+        if (!validHandle(reply.attemptId) || !Number.isSafeInteger(reply.expiresAt)) {
+          reauthFlow = null;
+          return { result: reply.result === "failed" ? "failed" : "unavailable" };
+        }
+        flow.phase = "waiting";
+        flow.attemptId = reply.attemptId;
+        return { attemptId: flow.attemptId, expiresAt: reply.expiresAt };
+      }
+      const flow = reauthFlow;
+      if (flow?.id !== data.flowId) return { result: "failed" };
+      if (command === "cancel") {
+        reauthFlow = null;
+        authChangesPending++;
+        void vault.retire();
+        try {
+          const reply = await live.call("auth-reauth_cancel");
+          if (reply.state === "SIGNED_OUT" && !contents.isDestroyed()) contents.send("auth:invalidated");
+        } finally {
+          authChangesPending--;
+        }
+        return { result: "cancelled" };
+      }
+      if (data.attemptId !== flow.attemptId || !validHandle(data.attemptId))
+        return { result: "failed" };
+      if (command === "finish") {
+        if (flow.phase !== "verified") return { result: "failed" };
+        reauthFlow = null;
+        return { result: "finished" };
+      }
+      if (flow.phase !== "waiting") return { result: "failed" };
+      flow.phase = "verifying";
+      const reply = await live.call("auth-reauth_verify", { attemptId: flow.attemptId });
+      if (reauthFlow !== flow) return { result: "failed" };
+      if (reply.result === "verified") flow.phase = "verified";
+      return { result: ["verified", "failed", "expired", "unavailable"].includes(reply.result)
+        ? reply.result : "unavailable" };
+    });
+  }
   live.onSessionLost = () => {
     void vault.retire();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   enrollment.onStopped = () => {
+    reauthFlow = null;
     void vault.retire();
     live.stop();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
@@ -191,6 +246,7 @@ function createWindow() {
     enrollment.stop();
     behavior.stop();
     for (const command of authCommands) ipcMain.removeHandler(`auth:${command}`);
+    for (const command of reauthCommands) ipcMain.removeHandler(`reauth:${command}`);
     for (const command of liveCommands) ipcMain.removeHandler(`live-behavior:${command}`);
     for (const command of ["play", "pause", "logout", "delete"]) ipcMain.removeHandler(`behavior:${command}`);
     for (const command of ["register", "complete", "cancel"]) ipcMain.removeHandler(`enrollment:${command}`);

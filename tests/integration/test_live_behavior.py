@@ -88,6 +88,35 @@ def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restr
     assert instance.token is None
 
 
+def test_device_reauthentication_keeps_session_and_rejects_replaced_attempt(live):
+    instance, factory = live
+    sign_in(instance)
+    authority = instance.authority
+    session_id, expiry = authority.session["session_id"], authority.session["expires_at"]
+    with factory.begin() as db:
+        db.get(Session, session_id).state = "SUSPICIOUS"
+
+    assert authority.status()["state"] == "SUSPICIOUS"
+    first = authority.reauth_begin()
+    assert set(first) == {"attemptId", "expiresAt"}
+    authority.reauth_cancel()
+    assert authority.reauth_verify(first["attemptId"]) == {"result": "failed"}
+    second = authority.reauth_begin()
+    assert second["attemptId"] != first["attemptId"]
+    assert authority.reauth_verify(first["attemptId"]) == {"result": "failed"}
+    assert authority.reauth_verify(second["attemptId"]) == {"result": "verified"}
+    assert authority.status()["authenticated"]
+    assert authority.session["session_id"] == session_id
+    assert authority.session["expires_at"] == expiry
+    assert not instance.service.active
+    assert authority.reauth_verify(second["attemptId"]) == {"result": "failed"}
+
+    # An abandoned verification that already committed must lose authorization.
+    assert authority.reauth_cancel()["state"] == "SIGNED_OUT"
+    with factory() as db:
+        assert db.get(Session, session_id).state == "REVOKED"
+
+
 def test_logout_revokes_backend_and_profile_reload_delete(live):
     instance, factory = live
     sign_in(instance)

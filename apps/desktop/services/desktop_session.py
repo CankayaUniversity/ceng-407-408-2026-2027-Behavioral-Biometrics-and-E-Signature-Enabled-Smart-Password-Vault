@@ -2,10 +2,18 @@
 
 from dataclasses import asdict
 from datetime import datetime, timezone
+from uuid import uuid4
 
 import httpx
 
 from packages.device_protocol.protocol.challenge import AuthenticationChallenge
+from packages.device_protocol.protocol.reauthentication import (
+    ReauthenticationAttempt,
+    ReauthenticationContext,
+)
+
+
+RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
 
 
 RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
@@ -19,6 +27,9 @@ class DesktopSession:
         self.token = None
         self.challenge = None
         self.pending_session_id = None
+        self.reauth_context = None
+        self.reauth_handle = None
+        self.reauth_proof_sent = False
         self.state = "SIGNED_OUT"
         self.reason = "NOT_SIGNED_IN"
         self.expires_at = None
@@ -43,6 +54,8 @@ class DesktopSession:
 
     def clear(self, state="SIGNED_OUT", reason="NOT_SIGNED_IN"):
         self.session = self.token = self.challenge = self.pending_session_id = None
+        self.reauth_context = self.reauth_handle = None
+        self.reauth_proof_sent = False
         self.expires_at = None
         self.state, self.reason = state, reason
         self.on_clear()
@@ -68,7 +81,7 @@ class DesktopSession:
                 self.reason = "REVOKE_UNCONFIRMED"
         return self.snapshot()
 
-    def authorized(self):
+    def authorized(self, *, confirmed_reauth=None):
         if self.session is None or not self.token:
             return False
         if not self.device_ready:
@@ -104,6 +117,8 @@ class DesktopSession:
                 self.expires_at = data["expires_at"]
                 self.state, self.reason = data["state"], "SESSION_RESTRICTED"
                 if newly_restricted:
+                    self.reauth_context = self.reauth_handle = None
+                    self.reauth_proof_sent = False
                     self.on_clear()
                 return False
             if data["state"] != "TRUSTED" or data.get("revoked_at") is not None:
@@ -114,9 +129,10 @@ class DesktopSession:
                 if state == "LOCKED":
                     self.expires_at = data["expires_at"]
                 return False
-            if self.state in RECOVERABLE_STATES:
-                # The future DEV-12 path must confirm its own current proof before
-                # this host can grant a new vault binding. Polls cannot do that.
+            # Polling alone cannot grant a new vault binding after restriction.
+            if self.state in RECOVERABLE_STATES and (
+                confirmed_reauth is None or data.get("last_reauth_at") != confirmed_reauth
+            ):
                 return False
             self.session = data
             self.expires_at = data["expires_at"]
@@ -216,6 +232,100 @@ class DesktopSession:
             return self.complete(scan_success)
         return self.snapshot()
 
+    def reauth_begin(self):
+        self.status()
+        if self.state not in RECOVERABLE_STATES or not self.session or not self.token:
+            return {"result": "unavailable"}
+        session, worker = self.session, self.enrollment
+        if self.reauth_context is None:
+            self.reauth_context = ReauthenticationContext(
+                session_id=session["session_id"],
+                user_id=session["user_id"],
+                device_id=worker.device.device_id,
+            )
+        context = self.reauth_context
+        context.invalidate()
+        self.reauth_handle = None
+        try:
+            response = self.client.post("/v1/auth/challenges", json={
+                "purpose": "reauthentication",
+                "session_id": context.session_id,
+                "user_id": context.user_id,
+                "device_id": context.device_id,
+            }, headers={"Authorization": f"Bearer {self.token}"})
+            if response.status_code != 201:
+                self.status()
+                return {"result": "unavailable"}
+            data = response.json()
+            attempt = ReauthenticationAttempt(
+                data["session_id"], AuthenticationChallenge(**data["challenge"])
+            )
+            context.activate(attempt)
+            expires = datetime.fromisoformat(attempt.challenge.expires_at.replace("Z", "+00:00"))
+            self.reauth_handle = uuid4().hex
+            return {"attemptId": self.reauth_handle, "expiresAt": int(expires.timestamp() * 1000)}
+        except httpx.RequestError:
+            return {"result": "unavailable"}
+        except (ValueError, TypeError, KeyError):
+            return {"result": "failed"}
+
+    def reauth_verify(self, handle):
+        context = self.reauth_context
+        if handle is None or handle != self.reauth_handle or context is None or context.active is None:
+            return {"result": "failed"}
+        self.reauth_handle = None
+        try:
+            challenge = context.active.challenge
+            attempt = context.consume(challenge_id=challenge.challenge_id, request_id=challenge.request_id)
+            proof = self.enrollment.sign_reauthentication_challenge(
+                attempt,
+                session_id=context.session_id,
+                active_challenge_id=challenge.challenge_id,
+                active_request_id=challenge.request_id,
+                scan_success=True,
+            )
+            self.reauth_proof_sent = True
+            response = self.client.post("/v1/auth/verify", json=asdict(proof),
+                                        headers={"Authorization": f"Bearer {self.token}"})
+            if response.status_code >= 500:
+                self.logout()
+                return {"result": "unavailable"}
+            if response.status_code != 200:
+                self.reauth_proof_sent = False
+                error = response.json().get("error", {}).get("code")
+                return {"result": "expired" if error == "EXPIRED_CHALLENGE" else "failed"}
+
+            result = response.json()["session"]
+            last_reauth = result["last_reauth_at"]
+            if (
+                result["session_id"] != context.session_id
+                or result["user_id"] != context.user_id
+                or result["state"] != "TRUSTED"
+                or result.get("revoked_at") is not None
+                or result["expires_at"] != self.session["expires_at"]
+                or not isinstance(last_reauth, str)
+                or not last_reauth
+                or not self.authorized(confirmed_reauth=last_reauth)
+            ):
+                self.logout()
+                return {"result": "failed"}
+            return {"result": "verified"}
+        except httpx.RequestError:
+            self.logout()
+            return {"result": "unavailable"}
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            if self.reauth_proof_sent:
+                self.logout()
+            return {"result": "expired" if str(exc) == "EXPIRED_CHALLENGE" else "failed"}
+
+    def reauth_cancel(self):
+        if self.reauth_proof_sent:
+            return self.logout()
+        if self.reauth_context is not None:
+            self.reauth_context.invalidate()
+        self.reauth_handle = None
+        return self.snapshot()
+
     def handle(self, command, data=None):
         if command == "begin":
             return self.begin()
@@ -225,4 +335,10 @@ class DesktopSession:
             return self.status()
         if command == "logout":
             return self.logout()
+        if command == "reauth_begin":
+            return self.reauth_begin()
+        if command == "reauth_verify":
+            return self.reauth_verify(data.get("attemptId") if isinstance(data, dict) else None)
+        if command == "reauth_cancel":
+            return self.reauth_cancel()
         return {**self.snapshot(), "reason": "INVALID_COMMAND"}
