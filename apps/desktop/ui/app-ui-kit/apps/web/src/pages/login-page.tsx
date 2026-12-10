@@ -6,7 +6,15 @@ const messages: Record<string, string> = {
   SESSION_INVALIDATED:
     "Your session or device connection changed. Sign in again, or enroll the device if it is unavailable.",
   RE_ENROLLMENT_REQUIRED:
-    "Complete local user and device enrollment in this app session before signing in.",
+    "Complete local user and device enrollment before signing in.",
+  DEVICE_IDENTITY_UNREADABLE:
+    "The saved device could not be opened. Check your OS key store and retry. If the key is lost, ask for device recovery.",
+  DEVICE_IDENTITY_SAVE_FAILED:
+    "The paired device has not been saved. Return to Enrollment and retry the failed step.",
+  DEVICE_STORAGE_UNAVAILABLE:
+    "The operating system's secure storage is unavailable. Unlock it and try again.",
+  CHALLENGE_REJECTED:
+    "The backend could not accept this device. Check that it is still registered and has not been revoked.",
   SCAN_REJECTED:
     "The simulated finger scan failed. Start a new sign-in attempt.",
   REPLAY_REJECTED: "This attempt has already been used. Start a fresh sign-in.",
@@ -49,7 +57,7 @@ export function LoginPage({
     >
       <h2 className="text-xl font-semibold">Sign in to Aegis Vault</h2>
       <p>
-        Use the simulator device enrolled in this app session. This is a
+        Use your enrolled simulator device. This is a
         simulated fingerprint scan; the backend still verifies a fresh signed
         response. Signing in does not unlock a password vault.
       </p>

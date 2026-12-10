@@ -249,3 +249,54 @@ def test_desktop_sends_completed_windows_to_be11(
         assert all(event.profile_id == live.service.profile_id for event in events)
         assert all(event.quality == "scored" for event in events)
         assert all(event.risk_level == "low" for event in events)
+        
+def test_elevated_risk_marks_session_suspicious_and_preserves_expiry(risk_api):
+    client, factory = risk_api
+    url, headers, report = seed_session(factory)
+
+    with factory() as db:
+        session = db.scalars(select(Session)).one()
+        session_id = session.session_id
+        original_expiry = session.expires_at
+
+    response = client.post(url, headers=headers, json=report | {"risk_level": "elevated"})
+    assert response.status_code == 202, response.text
+
+    with factory() as db:
+        session = db.get(Session, session_id)
+        assert session.state == "SUSPICIOUS"
+        assert session.expires_at == original_expiry
+        assert session.last_reauth_at is None
+
+        event = db.scalars(
+            select(SecurityEvent).where(
+                SecurityEvent.session_id == session_id,
+                SecurityEvent.event_type == "SESSION_MARKED_SUSPICIOUS",
+            )
+        ).one()
+        assert event.sanitized_metadata["reason_code"] == "ELEVATED_BEHAVIORAL_RISK"
+
+
+def test_duplicate_elevated_window_leaves_session_trusted(risk_api):
+    client, factory = risk_api
+    url, headers, report = seed_session(factory)
+
+    accepted = client.post(url, headers=headers, json=report)
+    assert accepted.status_code == 202, accepted.text
+
+    # Keep the accepted window ID but advance the sequence to reach the duplicate check.
+    duplicate = report | {"sequence": 2, "risk_level": "elevated"}
+    rejected = client.post(url, headers=headers, json=duplicate)
+    assert rejected.status_code == 409, rejected.text
+    assert rejected.json()["error"]["code"] == "DUPLICATE_WINDOW"
+
+    with factory() as db:
+        assert db.scalars(select(Session)).one().state == "TRUSTED"
+        stored = db.scalars(select(BehavioralRiskEvent)).one()
+        assert (stored.sequence, stored.risk_level) == (1, "low")
+        restriction = db.scalar(
+            select(SecurityEvent).where(
+                SecurityEvent.event_type == "SESSION_MARKED_SUSPICIOUS"
+            )
+        )
+        assert restriction is None

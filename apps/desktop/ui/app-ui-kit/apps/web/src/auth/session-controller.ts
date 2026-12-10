@@ -5,6 +5,8 @@ export type SessionState =
   | "FAILED"
   | "EXPIRED"
   | "REVOKED"
+  | "SUSPICIOUS"
+  | "LOCKED"
   | "REAUTH_REQUIRED"
   | "UNAVAILABLE"
 export type SessionReply = {
@@ -50,9 +52,25 @@ const states: SessionState[] = [
   "FAILED",
   "EXPIRED",
   "REVOKED",
+  "SUSPICIOUS",
+  "LOCKED",
   "REAUTH_REQUIRED",
   "UNAVAILABLE",
 ]
+
+export function isRestricted(state: SessionState) {
+  return (
+    state === "SUSPICIOUS" || state === "LOCKED" || state === "REAUTH_REQUIRED"
+  )
+}
+
+function hasExpired({ state, expires_at }: SessionReply) {
+  return (
+    (state === "TRUSTED" || state === "AUTH_PENDING" || isRestricted(state)) &&
+    expires_at !== null &&
+    Date.parse(expires_at) <= Date.now()
+  )
+}
 
 function parse(value: unknown): SessionReply {
   const data = value as SessionReply
@@ -87,6 +105,7 @@ export class SessionController {
   private listeners = new Set<() => void>()
   private generation = 0
   private polling = false
+  private recoveryRequired = false
   private api: AuthAPI | undefined
   constructor(api: AuthAPI | undefined) {
     this.api = api
@@ -113,37 +132,60 @@ export class SessionController {
       Date.parse(this.state.expires_at) > Date.now()
     )
   }
+  reauthenticationContext() {
+    return isRestricted(this.state.state) &&
+      this.state.device_ready &&
+      !this.state.busy &&
+      (!this.state.expires_at || Date.parse(this.state.expires_at) > Date.now())
+      ? `${this.generation}:${this.state.state}`
+      : null
+  }
   invalidate = () => {
+    if (this.trusted()) this.recoveryRequired = true
     this.generation++
     this.publish(signedOut("SESSION_INVALIDATED"))
   }
   expireLocally() {
-    if (
-      ["TRUSTED", "AUTH_PENDING"].includes(this.state.state) &&
-      this.state.expires_at &&
-      Date.parse(this.state.expires_at) <= Date.now()
-    ) {
+    if (hasExpired(this.state)) {
       this.generation++
       this.publish({ ...signedOut("SESSION_EXPIRED"), state: "EXPIRED" })
     }
   }
-  private accept(value: unknown) {
-    this.publish({ ...parse(value), busy: false, phase: "idle" })
-    this.expireLocally()
+  private accept(reply: SessionReply) {
+    if (isRestricted(reply.state)) this.recoveryRequired = true
+    if (hasExpired(reply)) {
+      this.generation++
+      this.publish({ ...signedOut("SESSION_EXPIRED"), state: "EXPIRED" })
+      return
+    }
+    this.publish({ ...reply, busy: false, phase: "idle" })
   }
-  async refresh(): Promise<boolean> {
+  refresh = () => this.checkStatus()
+
+  confirmReauthentication = (current: () => boolean) =>
+    this.reauthenticationContext() && current()
+      ? this.checkStatus(current)
+      : Promise.resolve(false)
+
+  private async checkStatus(current?: () => boolean): Promise<boolean> {
     this.expireLocally()
     if (!this.api || this.polling || this.state.busy) return false
     const generation = this.generation
     this.polling = true
     try {
       const result = await this.api.status()
-      if (generation !== this.generation) return false
+      if (generation !== this.generation || (current && !current()))
+        return false
       if ((result as { status?: string })?.status === "busy") return false
-      this.accept(result)
+      const reply = parse(result)
+      if (reply.state === "TRUSTED" && this.recoveryRequired) {
+        if (!current) return false
+        if (!hasExpired(reply)) this.recoveryRequired = false
+      }
+      this.accept(reply)
       return this.trusted()
     } catch {
-      if (generation === this.generation)
+      if (generation === this.generation && (!current || current()))
         this.publish({
           ...signedOut("BRIDGE_UNAVAILABLE"),
           state: "UNAVAILABLE",
@@ -180,7 +222,12 @@ export class SessionController {
             ? await this.api.complete(scanSuccess)
             : await this.api.logout()
       if (generation !== this.generation) return false
-      this.accept(result)
+      const reply = parse(result)
+      if (reply.state === "TRUSTED") {
+        if (command !== "complete") throw new Error("Unexpected session reply")
+        if (!hasExpired(reply)) this.recoveryRequired = false
+      }
+      this.accept(reply)
       return this.trusted()
     } catch {
       if (generation === this.generation)

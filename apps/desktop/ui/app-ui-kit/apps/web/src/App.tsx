@@ -14,6 +14,7 @@ import { VaultPage } from "./pages/vault-page"
 import { LoginPage } from "./pages/login-page"
 import { EnrollmentPage } from "./pages/enrollment-page"
 import { DashboardPage, SecurityStatusPage } from "./pages/desktop-pages"
+import { isRestricted } from "./auth/session-controller"
 
 const navigationItems = [
   {
@@ -61,7 +62,12 @@ export function App() {
         </div>
 
         <Navigation
-          items={navigationItems}
+          items={navigationItems.map((item) => ({
+            ...item,
+            disabled:
+              isRestricted(auth.state) &&
+              ["dashboard", "vault"].includes(item.id),
+          }))}
           activeId={activePage}
           onNavigate={navigate}
           ariaLabel="Main navigation"
@@ -78,11 +84,13 @@ export function App() {
       </aside>
 
       <main className="min-w-0 flex-1 p-8">
-        {(auth.authenticated || auth.state === "AUTH_PENDING") && (
+        {(auth.authenticated ||
+          isRestricted(auth.state) ||
+          auth.state === "AUTH_PENDING") && (
           <div className="mb-4 flex items-center justify-between">
             <p role="status">Session: {auth.state}</p>
             <button
-              className="rounded border border-border px-4 py-2"
+              className="rounded border border-border px-4 py-2 focus-visible:outline-2 focus-visible:outline-ring"
               onClick={() => void session.run("logout")}
             >
               Sign out of application
@@ -107,11 +115,15 @@ export function App() {
         )}
 
         {activePage === "dashboard" && <DashboardPage auth={auth} />}
-        {activePage === "vault" && <VaultPage />}
+        {activePage === "vault" && <VaultPage session={session} />}
         {activePage === "preview" && <DashboardPage />}
 
         {activePage === "security" && (
-          <SecurityStatusPage authenticated={auth.authenticated} />
+          <SecurityStatusPage
+            auth={auth}
+            session={session}
+            onLogin={() => void navigate("login")}
+          />
         )}
         <section
           hidden={activePage !== "enrollment"}

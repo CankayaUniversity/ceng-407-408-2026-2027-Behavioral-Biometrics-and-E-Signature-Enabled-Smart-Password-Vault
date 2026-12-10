@@ -95,8 +95,12 @@ class DesktopSession:
                 self.clear("EXPIRED", "SESSION_EXPIRED")
                 return False
             if data["state"] != "TRUSTED" or data.get("revoked_at") is not None:
-                state = data["state"] if data["state"] in {"REVOKED", "EXPIRED", "REAUTH_REQUIRED"} else "FAILED"
+                state = "REVOKED" if data.get("revoked_at") is not None else data["state"]
+                if state not in {"REVOKED", "EXPIRED", "SUSPICIOUS", "LOCKED", "REAUTH_REQUIRED"}:
+                    state = "FAILED"
                 self.clear(state, "SESSION_RESTRICTED")
+                if state in {"SUSPICIOUS", "LOCKED", "REAUTH_REQUIRED"}:
+                    self.expires_at = data["expires_at"]
                 return False
             self.session = data
             self.expires_at = data["expires_at"]

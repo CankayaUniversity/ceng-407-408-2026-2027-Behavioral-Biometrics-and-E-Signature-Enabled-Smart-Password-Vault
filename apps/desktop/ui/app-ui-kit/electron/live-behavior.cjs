@@ -59,7 +59,12 @@ class LiveBehaviorBridge {
               schema_version: 1,
               state: "SIGNED_OUT",
               authenticated: false,
-              reason: "RE_ENROLLMENT_REQUIRED",
+              reason: [
+                "DEVICE_IDENTITY_UNREADABLE",
+                "DEVICE_IDENTITY_SAVE_FAILED",
+                "DEVICE_STORAGE_UNAVAILABLE",
+                "BRIDGE_UNAVAILABLE",
+              ].includes(result.error) ? result.error : "RE_ENROLLMENT_REQUIRED",
               device_ready: false,
               expires_at: null,
               mode: "simulator",

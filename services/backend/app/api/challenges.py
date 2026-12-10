@@ -9,12 +9,17 @@ from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 
 from ..database.connection import SessionLocal
 from ..models import AuthChallenge, Device
-from ..session_service import create_pending_session
+from ..session_service import begin_reauthentication_attempt, create_pending_session
 from ..schemas.auth import (
     AuthChallengeCreateRequest,
     AuthChallengeCreateResponse,
     AuthChallengeResponse,
 )
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+from .sessions import BearerCredentials, authorized_session, unauthorized
 
 
 router = APIRouter(prefix="/v1/auth", tags=["authentication"])
@@ -33,16 +38,15 @@ def error_response(status_code: int, code: str, message: str) -> JSONResponse:
     response_model=AuthChallengeCreateResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_challenge(request: AuthChallengeCreateRequest):
-    if request.purpose == "reauthentication":
-        return error_response(
-            403,
-            "FORBIDDEN",
-            "Reauthentication is not available yet.",
-        )
-
+def create_challenge(request: AuthChallengeCreateRequest, credentials: BearerCredentials):
     try:
         with SessionLocal.begin() as db:
+            session = None
+            if request.session_id is not None:
+                session = authorized_session(db, request.session_id, credentials)
+                if session is None or session.user_id != request.user_id:
+                    return unauthorized(db)
+
             device = db.get(Device, request.device_id)
             if (
                 device is None
@@ -51,10 +55,38 @@ def create_challenge(request: AuthChallengeCreateRequest):
                 or device.pairing_status != "PENDING"
             ):
                 return error_response(
-                    403,
-                    "FORBIDDEN",
-                    "A challenge cannot be issued for this device.",
+                    403, "FORBIDDEN", "A challenge cannot be issued for this device."
                 )
+
+            if session is None:
+                session = create_pending_session(db, user_id=request.user_id)
+            else:
+                # Bind recovery to the device used to sign in to this session.
+                login_challenge = db.scalar(
+                    select(AuthChallenge.challenge_id).where(
+                        AuthChallenge.session_id == session.session_id,
+                        AuthChallenge.user_id == session.user_id,
+                        AuthChallenge.device_id == device.device_id,
+                        AuthChallenge.purpose == "login",
+                        AuthChallenge.consumed_at.is_not(None),
+                    )
+                )
+                if login_challenge is None:
+                    return error_response(
+                        403, "FORBIDDEN", "Device does not match this session."
+                    )
+
+                if not begin_reauthentication_attempt(
+                    db,
+                    session_id=session.session_id,
+                    owner_id=session.user_id,
+                    now=datetime.now(timezone.utc),
+                ):
+                    return error_response(
+                        409,
+                        "SESSION_STATE_CONFLICT",
+                        "Session is not eligible for reauthentication.",
+                    )
 
             challenge = AuthChallengeResponse.model_validate(
                 asdict(
@@ -66,7 +98,8 @@ def create_challenge(request: AuthChallengeCreateRequest):
                     )
                 )
             )
-            session = create_pending_session(db, user_id=request.user_id)
+            if request.purpose == "reauthentication":
+                challenge.expires_at = min(challenge.expires_at, session.expires_at)
 
             db.add(
                 AuthChallenge(
@@ -81,16 +114,13 @@ def create_challenge(request: AuthChallengeCreateRequest):
                     expires_at=challenge.expires_at,
                 )
             )
-
             result = AuthChallengeCreateResponse(
                 session_id=session.session_id,
                 challenge=challenge,
             )
     except SQLAlchemyError:
         return error_response(
-            500,
-            "INTERNAL_ERROR",
-            "Unable to create authentication challenge.",
+            500, "INTERNAL_ERROR", "Unable to create authentication challenge."
         )
 
     return result

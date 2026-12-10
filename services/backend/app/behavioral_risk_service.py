@@ -5,7 +5,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session as DatabaseSession
 
 from .audit_service import record_security_event
-from .models import BehavioralRiskEvent, Session
+from .models import AuthChallenge, BehavioralRiskEvent, Session
 from .schemas.behavioral_risk import BehavioralRiskEventRequest
 
 
@@ -75,6 +75,44 @@ def ingest_behavioral_risk(
     )
     if duplicate is not None:
         return RiskIngestResult.DUPLICATE_WINDOW
+
+    if (
+        report.source == "scoped-input"
+        and report.quality == "scored"
+        and report.risk_level == "elevated"
+    ):
+        decision_time = datetime.now(timezone.utc)
+        restricted = db.execute(
+            update(Session)
+            .where(
+                Session.session_id == session.session_id,
+                Session.user_id == session.user_id,
+                Session.state == "TRUSTED",
+                Session.revoked_at.is_(None),
+                Session.expires_at > decision_time,
+                report.observed_at >= decision_time - MAX_REPORT_AGE,
+            )
+            .values(state="SUSPICIOUS")
+            .execution_options(synchronize_session=False)
+        )
+        if report.observed_at >= decision_time - MAX_REPORT_AGE:
+            db.execute(
+                update(AuthChallenge)
+                .where(
+                    AuthChallenge.session_id == session.session_id,
+                    AuthChallenge.purpose == "reauthentication",
+                    AuthChallenge.consumed_at.is_(None),
+                )
+                .values(consumed_at=decision_time)
+            )
+        if restricted.rowcount == 1:
+            record_security_event(
+                db,
+                event_type="SESSION_MARKED_SUSPICIOUS",
+                severity="WARNING",
+                reason_code="ELEVATED_BEHAVIORAL_RISK",
+                session_id=session.session_id,
+            )
 
     db.add(
         BehavioralRiskEvent(

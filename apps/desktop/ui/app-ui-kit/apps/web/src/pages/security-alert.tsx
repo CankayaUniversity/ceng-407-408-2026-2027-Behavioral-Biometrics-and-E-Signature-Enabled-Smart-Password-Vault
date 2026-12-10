@@ -1,0 +1,170 @@
+import { useEffect, useState, useSyncExternalStore } from "react"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+import { Button } from "@workspace/ui/components/button"
+import { isRestricted } from "../auth/session-controller"
+import type {
+  AuthSnapshot,
+  SessionController,
+  SessionState,
+} from "../auth/session-controller"
+import { ReauthenticationAttempt } from "../auth/reauthentication"
+import type {
+  AttemptPhase,
+  ReauthenticationAPI,
+} from "../auth/reauthentication"
+
+const securityMessages: Record<SessionState, [string, string]> = {
+  TRUSTED: [
+    "Session verified",
+    "Open Vault and use your master password if the vault is locked.",
+  ],
+  SIGNED_OUT: [
+    "Signed out",
+    "Sign in with an enrolled simulator to access the vault.",
+  ],
+  AUTH_PENDING: [
+    "Sign-in pending",
+    "Complete or cancel the current sign-in attempt on the Login page.",
+  ],
+  SUSPICIOUS: [
+    "Suspicious activity",
+    "Credential access is paused while your session is restricted.",
+  ],
+  LOCKED: [
+    "Session locked",
+    "Credential access is blocked until session authorization is restored.",
+  ],
+  REAUTH_REQUIRED: [
+    "Reauthentication required",
+    "Verify your session again before opening the vault.",
+  ],
+  EXPIRED: [
+    "Session expired",
+    "This session can no longer be used. Start a new sign-in.",
+  ],
+  REVOKED: [
+    "Session revoked",
+    "This session can no longer be used. Start a new sign-in.",
+  ],
+  FAILED: [
+    "Authentication failed",
+    "Authorization could not be confirmed. Start a fresh sign-in.",
+  ],
+  UNAVAILABLE: [
+    "Security service unavailable",
+    "Check the desktop and backend connection, then check session status again.",
+  ],
+}
+
+const attemptMessages: Record<AttemptPhase, string> = {
+  ready: "Ready to request a fresh challenge.",
+  requesting: "Requesting a fresh challenge…",
+  waiting: "Waiting for simulated fingerprint confirmation.",
+  verifying:
+    "Verifying the simulator response and checking session authorization…",
+  confirmed:
+    "Session authorization restored. Use your master password to unlock the vault.",
+  failed: "Verification failed. Retry with a fresh challenge.",
+  expired: "The challenge expired. Retry with a fresh challenge.",
+  timeout: "The verification request timed out. Retry with a fresh challenge.",
+  cancelled: "Verification cancelled.",
+  unavailable:
+    "Verification service unavailable. Retry when the connection returns.",
+}
+
+export function SecurityAlert({
+  auth,
+  session,
+  onLogin,
+  api,
+}: {
+  auth: AuthSnapshot
+  session: SessionController
+  onLogin: () => void
+  api?: ReauthenticationAPI
+}) {
+  const [attempt] = useState(
+    () =>
+      new ReauthenticationAttempt(
+        api,
+        () => session.reauthenticationContext(),
+        session.confirmReauthentication
+      )
+  )
+  const phase = useSyncExternalStore(attempt.subscribe, attempt.getSnapshot)
+  useEffect(() => {
+    let previous = session.reauthenticationContext()
+    const unsubscribe = session.subscribe(() => {
+      attempt.sessionChanged(previous, session.trusted())
+      previous = session.reauthenticationContext()
+    })
+    return () => {
+      unsubscribe()
+      attempt.cancel()
+    }
+  }, [attempt, session])
+
+  const [title, description] = securityMessages[auth.state]
+  const restricted = isRestricted(auth.state)
+  const active = ["requesting", "waiting", "verifying"].includes(phase)
+  return (
+    <section aria-label="Session security" className="space-y-3">
+      <Alert
+        role={
+          auth.state === "TRUSTED" || auth.state === "SIGNED_OUT"
+            ? "status"
+            : "alert"
+        }
+      >
+        <AlertTitle>
+          <h2>{title}</h2>
+        </AlertTitle>
+        <AlertDescription>{description}</AlertDescription>
+      </Alert>
+      {restricted && !api && (
+        <p className="text-sm text-muted-foreground">
+          In-session verification is unavailable in this build. You can start a
+          fresh sign-in.
+        </p>
+      )}
+      {api &&
+        (restricted || (auth.state === "TRUSTED" && phase === "confirmed")) && (
+          <p role="status">{attemptMessages[phase]}</p>
+        )}
+      <div className="flex flex-wrap gap-2">
+        {restricted && (
+          <Button
+            disabled={!api || !auth.device_ready || auth.busy || active}
+            onClick={() => void attempt.start()}
+          >
+            {phase === "ready" ? "Start verification" : "Retry verification"}
+          </Button>
+        )}
+        {restricted && phase === "waiting" && (
+          <Button onClick={() => void attempt.verify()}>
+            Confirm simulated fingerprint
+          </Button>
+        )}
+        {restricted && active && (
+          <Button variant="outline" onClick={attempt.cancel}>
+            Cancel verification
+          </Button>
+        )}
+        {auth.state === "UNAVAILABLE" && (
+          <Button variant="outline" onClick={() => void session.refresh()}>
+            Check session status
+          </Button>
+        )}
+        {auth.state !== "TRUSTED" && (
+          <Button variant="outline" onClick={onLogin}>
+            Go to sign-in
+          </Button>
+        )}
+      </div>
+    </section>
+  )
+}

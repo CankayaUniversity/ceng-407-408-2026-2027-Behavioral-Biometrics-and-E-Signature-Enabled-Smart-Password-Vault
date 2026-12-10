@@ -19,7 +19,9 @@
     "test:login": "node --experimental-strip-types --test tests/login.test.mjs",
     "test:login:desktop": "node tests/login.smoke.mjs",
     "test:vault": "node --test tests/vault.test.cjs",
-    "test:vault:desktop": "node tests/vault.smoke.mjs"
+    "test:vault:desktop": "node tests/vault.smoke.mjs",
+    "test:app05": "node --experimental-strip-types --test tests/reauthentication.test.mjs",
+    "test:app05:browser": "node --test tests/security-alert.browser.test.mjs"
   },
   "devDependencies": {
     "electron": "45.3.2",
