@@ -73,6 +73,7 @@ const attemptMessages: Record<AttemptPhase, string> = {
   expired: "The challenge expired. Retry with a fresh challenge.",
   timeout: "The verification request timed out. Retry with a fresh challenge.",
   cancelled: "Verification cancelled.",
+  limit_reached: "Reauthentication attempts exhausted. Go to sign-in to continue.",
   unavailable:
     "Verification service unavailable. Retry when the connection returns.",
 }
@@ -141,7 +142,7 @@ export function SecurityAlert({
       <div className="flex flex-wrap gap-2">
         {recoverable && (
           <Button
-            disabled={!hostAPI || !session.reauthenticationContext() || active}
+            disabled={!hostAPI || !session.reauthenticationContext() || active || phase === "limit_reached"}
             onClick={() => void attempt.start()}
           >
             {phase === "ready" ? "Start verification" : "Retry verification"}

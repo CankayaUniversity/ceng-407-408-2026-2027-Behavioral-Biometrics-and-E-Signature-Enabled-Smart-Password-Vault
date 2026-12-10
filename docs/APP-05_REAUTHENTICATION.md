@@ -50,3 +50,24 @@ python -m pytest -q tests/unit/test_desktop_session.py tests/unit/test_reauthent
 ```
 
 The Python run passed 334 cases and skipped three Windows-only storage cases.
+
+### DEV-13 retry and timeout policy
+
+The backend permits three issued reauthentication challenges per restriction
+episode. An issued challenge uses a slot even if the user cancels, replaces it,
+lets it expire, or submits a failed scan. Previously issued challenges are
+recorded in the database, so restarting the UI does not reset the budget. A
+successful signed proof resets the budget for a later restriction. A fresh
+sign-in goes through the existing authentication flow and creates a new session.
+
+A fourth issuance returns HTTP 429 with `REAUTH_ATTEMPT_LIMIT_REACHED`. The
+last issued challenge can still be completed before its deadline. Once the
+budget is exhausted and there is no usable challenge, the restricted session
+remains ineligible for vault access. The desktop prompts for a fresh sign-in
+and the vault still requires the master password.
+
+The server's UTC clock determines the challenge deadline, which is at most 60
+seconds after issuance and cannot exceed the session deadline. A proof at the
+deadline is expired. The 15-second desktop request timeout bounds how long the
+UI waits for a response. Retry invalidates the previous handle and challenge
+while preserving session, user, device and purpose binding.

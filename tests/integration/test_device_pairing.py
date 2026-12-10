@@ -1,4 +1,5 @@
 from base64 import urlsafe_b64encode
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -856,3 +857,123 @@ def test_audit_api_refuses_restricted_sessions_but_allows_recoverable_status(sig
     assert client.get(url, headers=headers).status_code == (401 if state == "UNKNOWN" else 200)
     if state in {"SUSPICIOUS", "REAUTH_REQUIRED"}:
         assert client.post(f"{url}/revoke", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("final_scan_success", [False, True])
+def test_reauth_issuance_budget_survives_reconnect_and_resets_only_on_success(
+    signed_login_with_device, final_scan_success
+):
+    client, factory, session_id, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200, login.text
+    snapshot = login.json()["session"]
+    token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    request = dict(
+        purpose="reauthentication", session_id=session_id,
+        user_id=snapshot["user_id"], device_id=device.device_id,
+    )
+
+    with factory.begin() as db:
+        db.get(Session, session_id).state = "SUSPICIOUS"
+
+    def issue():
+        result = client.post("/v1/auth/challenges", headers=headers, json=request)
+        assert result.status_code == 201, result.text
+        return AuthenticationChallenge(**result.json()["challenge"])
+
+    def proof(challenge, *, scan_success=True):
+        return asdict(device.respond_to_challenge(
+            challenge, FingerSlot.RIGHT_INDEX, scan_success=scan_success
+        ))
+
+    first = issue()
+    first_proof = proof(first)
+    second = issue()
+    second_proof = proof(second)
+    first_result = client.post("/v1/auth/verify", headers=headers, json=first_proof)
+    assert first_result.status_code == 409
+    with factory.begin() as db:
+        db.get(AuthChallenge, second.challenge_id).expires_at = datetime.now(timezone.utc)
+    late = client.post("/v1/auth/verify", headers=headers, json=second_proof)
+    assert late.status_code == 401
+    assert late.json()["error"]["code"] == "EXPIRED_CHALLENGE"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        requests = [
+            executor.submit(client.post, "/v1/auth/challenges", headers=headers, json=request)
+            for _ in range(2)
+        ]
+        results = sorted((pending.result() for pending in requests), key=lambda reply: reply.status_code)
+    assert [reply.status_code for reply in results] == [201, 429]
+    third = AuthenticationChallenge(**results[0].json()["challenge"])
+    enrollment = SimpleNamespace(
+        paired=True, enrolled=True, uncertain=False, device=device,
+        registration={"user_id": snapshot["user_id"]}, slot=FingerSlot.RIGHT_INDEX,
+    )
+    restarted = DesktopSession(enrollment, client)
+    restarted.session, restarted.token = snapshot, token
+    assert restarted.reauth_begin() == {"result": "limit_reached"}
+
+    limit = client.post("/v1/auth/challenges", headers=headers, json=request)
+    assert limit.status_code == 429
+    assert limit.json()["error"]["code"] == "REAUTH_ATTEMPT_LIMIT_REACHED"
+    final = client.post(
+        "/v1/auth/verify", headers=headers,
+        json=proof(third, scan_success=final_scan_success),
+    )
+    assert final.status_code == (200 if final_scan_success else 401), final.text
+
+    with factory.begin() as db:
+        session = db.get(Session, session_id)
+        assert session.state == ("TRUSTED" if final_scan_success else "REAUTH_REQUIRED")
+        issued_ids = db.scalars(select(AuthChallenge.challenge_id).where(
+            AuthChallenge.session_id == session_id,
+            AuthChallenge.purpose == "reauthentication",
+        )).all()
+        assert set(issued_ids) == {first.challenge_id, second.challenge_id, third.challenge_id}
+        if final_scan_success:
+            session.state = "SUSPICIOUS"
+
+    if final_scan_success:
+        issue()
+    else:
+        assert client.post("/v1/auth/challenges", headers=headers, json=request).status_code == 429
+
+
+@pytest.mark.parametrize(("offset_us", "status_code"), [(-1, 200), (0, 401), (1, 401)])
+def test_reauth_uses_server_clock_at_challenge_deadline(
+    signed_login_with_device, monkeypatch, offset_us, status_code
+):
+    client, factory, session_id, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    user_id = login.json()["session"]["user_id"]
+    with factory.begin() as db:
+        db.get(Session, session_id).state = "SUSPICIOUS"
+    issued = client.post("/v1/auth/challenges", headers=headers, json={
+        "session_id": session_id, "user_id": user_id,
+        "device_id": device.device_id, "purpose": "reauthentication",
+    })
+    assert issued.status_code == 201, issued.text
+    challenge = AuthenticationChallenge(**issued.json()["challenge"])
+    proof = asdict(device.respond_to_challenge(challenge, FingerSlot.RIGHT_INDEX, scan_success=True))
+    deadline = datetime.fromisoformat(challenge.expires_at.replace("Z", "+00:00"))
+
+    class ServerClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return deadline + timedelta(microseconds=offset_us)
+
+    monkeypatch.setattr(verification, "datetime", ServerClock)
+    result = client.post("/v1/auth/verify", headers=headers, json=proof)
+    assert result.status_code == status_code, result.text
+    with factory() as db:
+        session = db.get(Session, session_id)
+        if status_code == 401:
+            assert result.json()["error"]["code"] == "EXPIRED_CHALLENGE"
+            assert session.state == "REAUTH_REQUIRED"
+            assert session.last_reauth_at is None
+        else:
+            assert session.state == "TRUSTED"
