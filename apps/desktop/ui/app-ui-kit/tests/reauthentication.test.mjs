@@ -16,7 +16,7 @@ const sessionReply = (state, expires_at = null) => ({
 const future = () => new Date(Date.now() + 60_000).toISOString()
 const challenge = (id) => ({ attemptId: id, expiresAt: Date.now() + 60_000 })
 
-function fixture(begin, verify) {
+function fixture(begin, verify, finish) {
   let status = async () => sessionReply("REAUTH_REQUIRED", future())
   const session = new SessionController({
     status: () => status(),
@@ -24,7 +24,7 @@ function fixture(begin, verify) {
   })
   const context = () => session.reauthenticationContext()
   const attempt = new ReauthenticationAttempt(
-    { begin, verify },
+    { begin, verify, finish },
     context,
     session.confirmReauthentication
   )
@@ -254,5 +254,39 @@ test("a backend LOCKED session is outside BE-12 challenge eligibility", async ()
   await session.refresh()
   await attempt.start()
   assert.equal(attempt.getSnapshot(), "ready")
+  assert.equal(session.trusted(), false)
+})
+
+test("a failed native acknowledgement never publishes restored authorization", async () => {
+  const checked = deferred()
+  const native = deferred()
+  const { attempt, session, setStatus } = fixture(
+    async () => challenge("fresh"),
+    async () => "verified",
+    () => {
+      checked.resolve()
+      return native.promise
+    }
+  )
+  await session.refresh()
+  await attempt.start()
+  setStatus(async () => sessionReply("TRUSTED", future()))
+  const pending = attempt.verify()
+  await checked.promise
+  assert.equal(session.trusted(), false)
+  native.resolve(false)
+  await pending
+  assert.equal(attempt.getSnapshot(), "failed")
+  assert.equal(await session.refresh(), false)
+})
+
+test("the native unavailable outcome is shown as a service error", async () => {
+  const { attempt, session } = fixture(
+    async () => ({ result: "unavailable" }),
+    async () => assert.fail("No proof should be submitted")
+  )
+  await session.refresh()
+  await attempt.start()
+  assert.equal(attempt.getSnapshot(), "unavailable")
   assert.equal(session.trusted(), false)
 })

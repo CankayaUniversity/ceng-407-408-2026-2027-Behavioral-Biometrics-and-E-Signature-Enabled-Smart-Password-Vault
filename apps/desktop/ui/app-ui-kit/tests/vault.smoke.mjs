@@ -21,15 +21,44 @@ writeFileSync(
   entry,
   `const {app}=require("electron");app.setPath("userData",${JSON.stringify(path.join(temporary, "profile"))});require(${JSON.stringify(path.join(kit, "electron/main.cjs"))});`
 )
+const calibration = path.join(temporary, "calibration.json")
 const env = {
   ...process.env,
   AEGIS_PYTHON: python,
+  BEHAVIORAL_CALIBRATION_REPORT: calibration,
   DATABASE_URL: `sqlite:///${path.join(temporary, "backend.db")}`,
   AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
 }
 delete env.ELECTRON_RUN_AS_NODE
 let desktop, backend
 try {
+  const riskFixture = JSON.parse(
+    execFileSync(
+      python,
+      [
+        "-c",
+        [
+          "import json",
+          "from packages.behavioral_ai.features import FEATURE_VERSION",
+          "from packages.behavioral_ai.realtime.playback import synthetic_window",
+          "print(json.dumps([FEATURE_VERSION, synthetic_window(1), synthetic_window(2), synthetic_window(3, impostor=True)]))",
+        ].join("\n"),
+      ],
+      { cwd: repository, env, encoding: "utf8" }
+    )
+  )
+  const [featureVersion, firstWindow, secondWindow, elevatedWindow] =
+    riskFixture
+  writeFileSync(
+    calibration,
+    JSON.stringify({
+      report_version: 1,
+      feature_version: featureVersion,
+      model: { name: "standardized-rms-baseline-v1" },
+      protocol: { acceptance_rule: "distance <= threshold" },
+      calibration: { threshold: 2 },
+    })
+  )
   execFileSync(python, ["-m", "services.backend.app.database.init_db"], {
     cwd: repository,
     env,
@@ -123,6 +152,7 @@ try {
     return JSON.parse(output)
   }
   async function login() {
+    const previous = new Set(trustedSessionIds())
     await button("Login").click()
     await button("Begin sign-in").click()
     await button("Simulate successful finger scan").click()
@@ -131,12 +161,20 @@ try {
       .waitFor()
     await button("Vault").click()
     await button("Check vault status").click()
+    const [sessionId, ...unexpected] = trustedSessionIds().filter(
+      (id) => !previous.has(id)
+    )
+    assert.ok(
+      sessionId && unexpected.length === 0,
+      "Expected one new trusted session"
+    )
+    return sessionId
   }
   async function unlock(value) {
     await vault.getByLabel("Master password", { exact: true }).fill(value)
     await button("Unlock vault").click()
   }
-  await login()
+  let recoverySession = await login()
   await status("No vault yet.")
   await vault.getByLabel("Master password", { exact: true }).fill(master)
   await vault
@@ -153,6 +191,8 @@ try {
   await form.getByLabel("Title", { exact: true }).fill("Test website")
   await form.getByLabel("Username", { exact: true }).fill("smoke-user")
   await form.getByLabel("Password", { exact: true }).fill(password)
+  const notes = "synthetic-recovery-notes"
+  await form.getByLabel("Notes", { exact: true }).fill(notes)
   await button("Save entry").click()
   await vault.getByText("Test website", { exact: true }).waitFor()
   assert.equal(await vault.getByText(password, { exact: false }).count(), 0)
@@ -200,7 +240,7 @@ try {
       (await page.evaluate(() => window.desktopVault.status())).code,
       "UNAUTHORIZED_SESSION"
     )
-    await login()
+    recoverySession = await login()
     await status("Vault locked.")
     await unlock(master)
     await status("Vault unlocked.")
@@ -212,26 +252,124 @@ try {
     )
   }
 
-  execFileSync(
-    python,
-    ["-c", `
-from services.backend.app.database.connection import SessionLocal
-from services.backend.app.models import Session
-from sqlalchemy import update
-with SessionLocal.begin() as db:
-    db.execute(update(Session).where(Session.state == "TRUSTED").values(state="SUSPICIOUS"))
-`],
-    { cwd: repository, env }
+  function sessionSnapshot(id) {
+    return JSON.parse(
+      execFileSync(
+        python,
+        [
+          "-c",
+          [
+            "import json, sys",
+            "from services.backend.app.database.connection import SessionLocal",
+            "from services.backend.app.models import Session",
+            "with SessionLocal() as db:",
+            "    session = db.get(Session, sys.argv[1])",
+            "    print(json.dumps([session.state, session.expires_at.isoformat(), session.last_reauth_at is not None]))",
+          ].join("\n"),
+          id,
+        ],
+        { cwd: repository, env, encoding: "utf8" }
+      )
+    )
+  }
+  const [initialState, originalExpiry] = sessionSnapshot(recoverySession)
+  assert.equal(initialState, "TRUSTED")
+  await vault.getByText(notes, { exact: false }).waitFor()
+  for (const window of [firstWindow, secondWindow]) {
+    assert.equal(
+      (await page.evaluate(() => window.liveBehavior.start("enroll", true)))
+        .capture_active,
+      true
+    )
+    const report = await page.evaluate(
+      (samples) => window.liveBehavior.samples(samples),
+      window
+    )
+    assert.equal(report.status, "enrollment_recorded")
+  }
+  assert.equal(
+    (await page.evaluate(() => window.liveBehavior.finish())).model_ready,
+    true
   )
-  await button("Security Status").click()
+  assert.equal(
+    (await page.evaluate(() => window.liveBehavior.start("verify", true)))
+      .capture_active,
+    true
+  )
+  await page.evaluate(
+    (samples) => window.liveBehavior.samples(samples),
+    elevatedWindow
+  )
+  assert.equal(sessionSnapshot(recoverySession)[0], "SUSPICIOUS")
+  await page
+    .getByRole("heading", { name: "Suspicious activity", exact: true })
+    .waitFor()
+  assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
+  assert.equal(await page.getByText(notes, { exact: false }).count(), 0)
+  assert.equal(
+    (
+      await page.evaluate(
+        (id) => window.desktopVault.get(id),
+        summaries.result[0].record_id
+      )
+    ).code,
+    "UNAUTHORIZED_SESSION"
+  )
   await button("Start verification").click()
   await button("Confirm simulated fingerprint").waitFor()
   await button("Cancel verification").click()
   await button("Confirm simulated fingerprint").waitFor({ state: "hidden" })
-  assert.equal((await page.evaluate(() => window.desktopVault.status())).code, "UNAUTHORIZED_SESSION")
+  assert.equal(
+    (await page.evaluate(() => window.desktopVault.status())).code,
+    "UNAUTHORIZED_SESSION"
+  )
+  await button("Retry verification").click()
+  await button("Confirm simulated fingerprint").waitFor()
+  execFileSync(
+    python,
+    [
+      "-c",
+      [
+        "import sys",
+        "from datetime import datetime, timedelta, timezone",
+        "from sqlalchemy import select",
+        "from services.backend.app.database.connection import SessionLocal",
+        "from services.backend.app.models import AuthChallenge",
+        "with SessionLocal.begin() as db:",
+        "    challenge = db.scalars(select(AuthChallenge).where(",
+        "        AuthChallenge.session_id == sys.argv[1], AuthChallenge.purpose == 'reauthentication',",
+        "        AuthChallenge.consumed_at.is_(None))).one()",
+        "    challenge.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)",
+      ].join("\n"),
+      recoverySession,
+    ],
+    { cwd: repository, env }
+  )
+  await button("Confirm simulated fingerprint").click()
+  await page
+    .getByRole("status")
+    .filter({ hasText: "The challenge expired" })
+    .waitFor()
+  assert.equal(sessionSnapshot(recoverySession)[0], "REAUTH_REQUIRED")
+  assert.equal(
+    (await page.evaluate(() => window.desktopVault.status())).code,
+    "UNAUTHORIZED_SESSION"
+  )
   await button("Retry verification").click()
   await button("Confirm simulated fingerprint").click()
-  await page.getByRole("status").filter({ hasText: "Session authorization restored" }).waitFor()
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Session authorization restored" })
+    .waitFor()
+  assert.deepEqual(sessionSnapshot(recoverySession), [
+    "TRUSTED",
+    originalExpiry,
+    true,
+  ])
+  assert.equal(
+    (await page.evaluate(() => window.desktopVault.list())).code,
+    "VAULT_LOCKED"
+  )
   await button("Vault").click()
   await button("Check vault status").click()
   await status("Vault locked.")
@@ -239,7 +377,9 @@ with SessionLocal.begin() as db:
   await status("Vault unlocked.")
   await button("Reveal").click()
   await vault.getByText(updated, { exact: false }).waitFor()
-  console.log("DEV-12 real backend/device reauthentication restored the session and required a fresh vault unlock.")
+  console.log(
+    "DEV-12 real backend/device reauthentication restored the session and required a fresh vault unlock."
+  )
 
   await button("Sign out of application").click()
   await page.getByRole("heading", { name: "Login", exact: true }).waitFor()
@@ -252,11 +392,7 @@ with SessionLocal.begin() as db:
     (await page.evaluate(() => window.desktopVault.status())).code,
     "UNAUTHORIZED_SESSION"
   )
-  const previousSessions = new Set(trustedSessionIds())
-  await login()
-  const newSessions = trustedSessionIds().filter((id) => !previousSessions.has(id))
-  assert.equal(newSessions.length, 1, "Expected one trusted session from this login")
-  const [riskSessionId] = newSessions
+  const riskSessionId = await login()
   await status("Vault locked.")
   await unlock(master)
   await status("Vault unlocked.")
@@ -396,6 +532,7 @@ with SessionLocal.begin() as db:
     "backend.db-wal",
     "backend.db-shm",
     "launch.cjs",
+    "calibration.json",
   ])
     rmSync(path.join(temporary, name), { recursive: true, force: true })
 }
