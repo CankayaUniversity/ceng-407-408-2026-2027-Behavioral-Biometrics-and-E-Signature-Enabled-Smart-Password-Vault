@@ -61,6 +61,7 @@ def test_signed_login_enrollment_holdout_and_private_credentials(live):
 def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restriction):
     instance, factory = live
     sign_in(instance)
+    original_token = instance.token
     instance.handle("start", {"mode": "enroll", "consent": True})
     instance.handle("samples", {"samples": synthetic_window(1)[:50]})
     with factory.begin() as db:
@@ -72,7 +73,14 @@ def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restr
     result = instance.handle("samples", {"samples": synthetic_window(1)[50:]})
     assert result["status"] == "session_required"
     assert not result["authenticated"] and not result["capture_active"]
-    assert instance.token is None and not instance.service.samples and not instance.service.vectors
+    assert not instance.service.samples and not instance.service.vectors
+    # Keep the existing credential private only for a recoverable restriction.
+    if restriction == "REAUTH_REQUIRED":
+        assert instance.token == original_token
+        assert original_token not in json.dumps(result)
+        assert not instance.authority.authorized()
+    else:
+        assert instance.token is None
 
 
 def test_logout_revokes_backend_and_profile_reload_delete(live):
