@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from apps.desktop.services.vault_worker import serve
-from contracts.vault_messages import MAX_REQUEST_BYTES, parse_request
+from contracts.vault_messages import InvalidRequest, MAX_REQUEST_BYTES, parse_request
 from packages.security.crypto.config import Argon2Config
 from packages.security.vault import service as vault_service
 from packages.security.vault.adapter import VaultAdapter
@@ -128,7 +128,11 @@ def test_lifecycle_crud_and_reopen(environment, caplog):
     "LOCKED", "AUTH_PENDING", "SUSPICIOUS", "REAUTH_REQUIRED", "REVOKED", "EXPIRED",
     "unknown", "expired", "revoked", "offline", "timeout", "401", "403", "malformed", "owner",
 ])
-def test_backend_restrictions_deny_all_protected_operations(environment, restriction):
+@pytest.mark.parametrize("operation", [
+    "get_vault_status", "create_vault", "unlock_vault", "list_credentials",
+    "get_credential", "add_credential", "update_credential", "delete_credential",
+])
+def test_backend_restrictions_deny_all_protected_operations(environment, restriction, operation):
     open_adapter, snapshot, network, path = environment
     adapter, service = open_adapter()
     create_and_unlock(adapter)
@@ -148,17 +152,33 @@ def test_backend_restrictions_deny_all_protected_operations(environment, restric
         snapshot["user_id"] = "different-owner"
     else:
         snapshot["state"] = restriction
-    for operation, payload in [
-        ("get_credential", ref), ("list_credentials", None), ("get_vault_status", None),
-        ("create_vault", {"master_password": MASTER}), ("unlock_vault", {"master_password": MASTER}),
-        ("add_credential", CREDENTIAL), ("update_credential", CREDENTIAL | ref),
-        ("delete_credential", ref),
-    ]:
-        assert_error(call(adapter, operation, payload), "UNAUTHORIZED_SESSION")
+    payloads = {
+        "get_credential": ref, "get_vault_status": None, "list_credentials": None,
+        "create_vault": {"master_password": MASTER}, "unlock_vault": {"master_password": MASTER},
+        "add_credential": CREDENTIAL, "update_credential": CREDENTIAL | ref,
+        "delete_credential": ref,
+    }
+    # Each operation is the first direct request against a still-unlocked vault.
+    assert service.is_unlocked
+    assert_error(call(adapter, operation, payloads[operation]), "UNAUTHORIZED_SESSION")
     assert service._dek is None
     assert path.read_bytes() == before
     assert call(adapter, "lock_vault")["ok"]
     assert call(adapter, "logout")["ok"]
+
+
+def test_renderer_trust_claim_cannot_restore_restricted_read(environment):
+    open_adapter, snapshot, _, _ = environment
+    adapter, _ = open_adapter()
+    create_and_unlock(adapter)
+    ref = call(adapter, "add_credential", CREDENTIAL)["result"]
+    assert call(adapter, "get_credential", ref)["result"]["password"] == PASSWORD
+    snapshot["state"] = "REAUTH_REQUIRED"
+
+    with pytest.raises(InvalidRequest) as rejected:
+        call(adapter, "get_credential", ref | {"state": "TRUSTED", "authenticated": True})
+    assert rejected.value.code == "INVALID_REQUEST"
+    assert_error(call(adapter, "get_credential", ref), "UNAUTHORIZED_SESSION")
 
 
 def test_new_reauthentication_generation_cannot_inherit_unlocked_vault(environment):
@@ -218,7 +238,7 @@ def test_errors_never_return_exception_text(environment, monkeypatch, caplog, pr
 
 
 @pytest.mark.parametrize("scenario", [
-    "unlock-logout", "read-revoke", "read-restriction", "read-outage", "read-new-login",
+    "unlock-logout", "read-expiry", "read-revoke", "read-restriction", "read-outage", "read-new-login",
 ])
 def test_pending_operation_is_denied_at_return_checkpoint(environment, monkeypatch, scenario):
     open_adapter, snapshot, network, _ = environment
@@ -253,6 +273,8 @@ def test_pending_operation_is_denied_at_return_checkpoint(environment, monkeypat
             assert paused.wait(timeout=5)
             if scenario == "read-revoke":
                 snapshot["state"] = "REVOKED"
+            elif scenario == "read-expiry":
+                snapshot["expires_at"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
             elif scenario == "read-restriction":
                 snapshot["state"] = "REAUTH_REQUIRED"
             elif scenario == "read-outage":
