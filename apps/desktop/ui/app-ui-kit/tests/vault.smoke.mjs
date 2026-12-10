@@ -103,6 +103,25 @@ try {
     .getByRole("status")
     .filter({ hasText: "Enrollment steps completed" })
     .waitFor()
+  function trustedSessionIds() {
+    const output = execFileSync(
+      python,
+      [
+        "-c",
+        [
+          "import json",
+          "from sqlalchemy import select",
+          "from services.backend.app.database.connection import SessionLocal",
+          "from services.backend.app.models import Session",
+          "with SessionLocal() as db:",
+          "    ids = db.scalars(select(Session.session_id).where(Session.state == 'TRUSTED')).all()",
+          "    print(json.dumps(ids))",
+        ].join("\n"),
+      ],
+      { cwd: repository, env, encoding: "utf8" }
+    )
+    return JSON.parse(output)
+  }
   async function login() {
     await button("Login").click()
     await button("Begin sign-in").click()
@@ -204,7 +223,11 @@ try {
     (await page.evaluate(() => window.desktopVault.status())).code,
     "UNAUTHORIZED_SESSION"
   )
+  const previousSessions = new Set(trustedSessionIds())
   await login()
+  const newSessions = trustedSessionIds().filter((id) => !previousSessions.has(id))
+  assert.equal(newSessions.length, 1, "Expected one trusted session from this login")
+  const [riskSessionId] = newSessions
   await status("Vault locked.")
   await unlock(master)
   await status("Vault unlocked.")
@@ -245,7 +268,25 @@ try {
     python,
     [
       "-c",
-      "from datetime import datetime, timezone; from uuid import uuid4; from sqlalchemy import select; from services.backend.app.database.connection import SessionLocal; from services.backend.app.models import Session; from services.backend.app.behavioral_risk_service import ingest_behavioral_risk, RiskIngestResult; from services.backend.app.schemas.behavioral_risk import BehavioralRiskEventRequest; s=SessionLocal(); active=s.scalars(select(Session).where(Session.state=='TRUSTED')).one(); report=BehavioralRiskEventRequest(schema_version=1, claimed_user_id=active.user_id, window_id=uuid4(), profile_id=uuid4(), sequence=1, observed_at=datetime.now(timezone.utc).isoformat(), source='scoped-input', quality='scored', risk_level='elevated'); assert ingest_behavioral_risk(s,active,report) is RiskIngestResult.ACCEPTED; s.commit()",
+      [
+        "import sys",
+        "from datetime import datetime, timezone",
+        "from uuid import uuid4",
+        "from services.backend.app.database.connection import SessionLocal",
+        "from services.backend.app.models import Session",
+        "from services.backend.app.behavioral_risk_service import ingest_behavioral_risk, RiskIngestResult",
+        "from services.backend.app.schemas.behavioral_risk import BehavioralRiskEventRequest",
+        "with SessionLocal.begin() as db:",
+        "    active = db.get(Session, sys.argv[1])",
+        "    assert active is not None and active.state == 'TRUSTED'",
+        "    report = BehavioralRiskEventRequest(",
+        "        schema_version=1, claimed_user_id=active.user_id, window_id=uuid4(),",
+        "        profile_id=uuid4(), sequence=1, observed_at=datetime.now(timezone.utc).isoformat(),",
+        "        source='scoped-input', quality='scored', risk_level='elevated',",
+        "    )",
+        "    assert ingest_behavioral_risk(db, active, report) is RiskIngestResult.ACCEPTED",
+      ].join("\n"),
+      riskSessionId,
     ],
     { cwd: repository, env }
   )
