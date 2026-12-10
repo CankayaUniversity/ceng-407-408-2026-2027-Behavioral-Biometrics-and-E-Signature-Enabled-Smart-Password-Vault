@@ -308,9 +308,18 @@ The native host privately obtains the authenticated APP-03 session binding and
 starts the existing VLT-05 worker. APP-03 credentials never reach the renderer
 through the vault API. Master passwords and entry details travel only via local
 IPC and are excluded from backend requests and application logs. The worker
-checks session validity during vault operations. Remote restrictions are also
-detected by APP-03 polling. Local lock and sign-out invalidate pending replies
-immediately. A write already committed to disk may survive a late restriction.
+checks session validity during vault operations and polls the bound backend
+session every five seconds while idle. Restriction, expiry, revocation, an
+invalid status response or loss of backend connectivity retire the worker
+binding and lock the vault. Recovery requires a currently trusted session and
+the master password.
+
+Five minutes without input in the desktop window locks the vault locally.
+Screen lock, suspend, sign-out, window closure and worker loss also retire
+the active vault worker. Local lock invalidates pending replies immediately.
+The worker drops its active key reference and the renderer clears displayed
+credentials and pending forms. A write already committed to disk may survive
+a late restriction.
 
 Run `npm run test:vault` in the UI kit for native checks. Run
 `npm run test:vault:desktop` after the web build for real Electron and backend

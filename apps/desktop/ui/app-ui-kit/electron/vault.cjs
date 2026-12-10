@@ -112,10 +112,12 @@ function sanitize(operation, value) {
 }
 
 class VaultBridge {
-  constructor(directory, enrollment, onInvalidated) {
+  constructor(directory, enrollment, onInvalidated, isLocallyRestricted = () => false) {
     this.directory = directory
     this.enrollment = enrollment
     this.onInvalidated = onInvalidated
+    this.isLocallyRestricted = isLocallyRestricted
+    this.locallyRestricted = false
     this.generation = 0
     this.child = null
     this.pending = null
@@ -123,12 +125,24 @@ class VaultBridge {
     this.retiring = Promise.resolve()
   }
 
+  enforceLocalPolicy() {
+    let restricted
+    try {
+      restricted = this.isLocallyRestricted()
+    } catch {
+      restricted = true
+    }
+    if (restricted && !this.locallyRestricted && (this.child || this.busy))
+      void this.retire()
+    this.locallyRestricted = restricted
+    return !restricted
+  }
+
   retire(code = "VAULT_LOCKED") {
     this.generation++
     const child = this.child
     this.child = null
     this.pending?.finish(fail(code))
-    this.onInvalidated(code)
     if (child) {
       this.retiring = new Promise((resolve) => {
         const timer = setTimeout(() => child.kill(), 1500)
@@ -145,6 +159,11 @@ class VaultBridge {
           }) + "\n"
         )
       })
+    }
+    try {
+      this.onInvalidated(code)
+    } catch {
+      // A disconnected renderer cannot prevent worker retirement.
     }
     return this.retiring
   }
@@ -187,30 +206,29 @@ class VaultBridge {
         void this.retire("BRIDGE_ERROR")
         return
       }
-      const newline = buffer.indexOf("\n")
-      if (newline < 0) return
-      const line = buffer.slice(0, newline)
-      buffer = buffer.slice(newline + 1)
-      const pending = this.pending
       try {
-        const reply = JSON.parse(line)
-        if (
-          buffer ||
-          !pending ||
-          reply.version !== 1 ||
-          reply.id !== pending.id ||
-          typeof reply.ok !== "boolean"
-        )
-          throw new Error()
-        if (reply.ok)
-          pending.finish({
-            ok: true,
-            result: sanitize(pending.operation, reply.result),
-          })
-        else {
-          const code = reply.error?.code
-          if (!errors.has(code)) throw new Error()
-          pending.finish(fail(code))
+        let newline
+        while (child === this.child && (newline = buffer.indexOf("\n")) >= 0) {
+          const reply = JSON.parse(buffer.slice(0, newline))
+          buffer = buffer.slice(newline + 1)
+          if (reply.version !== 1) throw new Error()
+          if (reply.event === "session_invalidated" && Object.keys(reply).length === 2) {
+            void this.retire("UNAUTHORIZED_SESSION")
+            return
+          }
+          const pending = this.pending
+          if (!pending || reply.id !== pending.id || typeof reply.ok !== "boolean")
+            throw new Error()
+          if (reply.ok)
+            pending.finish({
+              ok: true,
+              result: sanitize(pending.operation, reply.result),
+            })
+          else {
+            const code = reply.error?.code
+            if (!errors.has(code)) throw new Error()
+            pending.finish(fail(code))
+          }
         }
       } catch {
         void this.retire("BRIDGE_ERROR")
@@ -221,6 +239,8 @@ class VaultBridge {
     }
     child.on("error", failed)
     child.stdin.on("error", failed)
+    child.stdout.on("error", failed)
+    child.stdout.on("end", failed)
     child.on("close", () => {
       if (this.child !== child) return
       this.child = null
@@ -254,15 +274,18 @@ class VaultBridge {
       await this.retire()
       return { ok: true, result: null }
     }
+    if (!this.enforceLocalPolicy()) return fail("VAULT_LOCKED")
     if (this.busy) return fail("BUSY")
     const generation = this.generation
     this.busy = true
     try {
       await this.retiring
-      if (generation !== this.generation) return fail("VAULT_LOCKED")
+      if (!this.enforceLocalPolicy() || generation !== this.generation)
+        return fail("VAULT_LOCKED")
       if (!this.child) {
         const { binding, error } = await this.enrollment.call("vault_binding")
-        if (generation !== this.generation) return fail("VAULT_LOCKED")
+        if (!this.enforceLocalPolicy() || generation !== this.generation)
+          return fail("VAULT_LOCKED")
         if (!binding)
           return fail(error === "BUSY" ? "BUSY" : "UNAUTHORIZED_SESSION")
         await mkdir(this.directory, { recursive: true, mode: 0o700 })
@@ -273,7 +296,8 @@ class VaultBridge {
             (directory.uid !== process.getuid() || directory.mode & 0o077))
         )
           return fail("STORAGE_FAILURE")
-        if (generation !== this.generation) return fail("VAULT_LOCKED")
+        if (!this.enforceLocalPolicy() || generation !== this.generation)
+          return fail("VAULT_LOCKED")
         const file =
           createHash("sha256").update(binding.user_id).digest("hex") + ".json"
         this.spawn(path.join(this.directory, file))
@@ -283,6 +307,7 @@ class VaultBridge {
           return fail(bound.code || "VAULT_LOCKED")
         }
       }
+      if (!this.enforceLocalPolicy()) return fail("VAULT_LOCKED")
       const id = randomUUID()
       const result = await this.exchange(
         {
@@ -294,7 +319,7 @@ class VaultBridge {
         id,
         operation
       )
-      if (generation !== this.generation)
+      if (!this.enforceLocalPolicy() || generation !== this.generation)
         return result.ok ? fail("VAULT_LOCKED") : result
       if (
         !result.ok &&
