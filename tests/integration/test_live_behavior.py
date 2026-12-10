@@ -61,6 +61,7 @@ def test_signed_login_enrollment_holdout_and_private_credentials(live):
 def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restriction):
     instance, factory = live
     sign_in(instance)
+    original_token = instance.token
     session_id = instance.session["session_id"]
     instance.handle("start", {"mode": "enroll", "consent": True})
     instance.handle("samples", {"samples": synthetic_window(1)[:50]})
@@ -76,7 +77,9 @@ def test_restricted_session_stops_input_and_drops_pending_enrollment(live, restr
     assert not instance.service.samples and not instance.service.vectors
     assert instance.service.user is None
     if restriction in {"SUSPICIOUS", "REAUTH_REQUIRED"}:
-        assert instance.token is not None
+        assert original_token is not None
+        assert instance.token == original_token
+        assert original_token not in json.dumps(result)
         assert instance.session["session_id"] == session_id
         assert instance.authorized() is False
         assert instance.handle("logout")["status"] == "stopped"
