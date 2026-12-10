@@ -72,7 +72,7 @@ def serve(
     def watch_policy() -> None:
         while not stopped.wait(policy_interval):
             try:
-                permitted = adapter.session_permitted()
+                permitted = adapter.idle_policy_permitted()
             except Exception:
                 permitted = False
             if permitted:

@@ -35,6 +35,12 @@ class VaultAdapter:
     def session_permitted(self) -> bool:
         return not self.retired and self._authority.permitted()
 
+    def idle_policy_permitted(self) -> bool:
+        if self.retired:
+            return False
+        generation = self._authority.generation()
+        return not self.retired and self._vault.unlocked_generation_matches(generation)
+
     def invalidate_session(self) -> None:
         self._retired.set()
         self._authority.close()
@@ -88,7 +94,7 @@ class VaultAdapter:
             case "lock_vault":
                 vault.lock_vault()
             case "get_vault_status":
-                return {"state": vault.state.value}
+                return {"state": vault.protected_status().value}
             case "add_credential":
                 return {"record_id": str(vault.add_credential(request.credential))}
             case "get_credential":

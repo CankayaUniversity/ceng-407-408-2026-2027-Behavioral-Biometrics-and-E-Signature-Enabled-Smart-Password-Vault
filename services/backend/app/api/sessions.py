@@ -21,7 +21,7 @@ from ..schemas.behavioral_risk import (
     BehavioralRiskEventResponse,
 )
 from ..schemas.session import SessionResponse
-from ..session_service import get_session_for_user, revoke_session_for_user
+from ..session_service import NONTERMINAL_STATES, get_session_for_user, revoke_session_for_user
 
 
 router = APIRouter(prefix="/v1/sessions", tags=["sessions"])
@@ -76,6 +76,8 @@ def authorized_session(
     db: DatabaseSession,
     session_id: str,
     credentials: HTTPAuthorizationCredentials | None,
+    *,
+    required_state: str | None = None,
 ) -> Session | None:
     if credentials is None:
         return None
@@ -95,7 +97,8 @@ def authorized_session(
     )
     if (
         current is None
-        or current.state in {"EXPIRED", "REVOKED"}
+        or current.state not in NONTERMINAL_STATES
+        or (required_state is not None and current.state != required_state)
         or current.revoked_at is not None
     ):
         return None
@@ -175,8 +178,8 @@ def list_audit_events(
 ):
     try:
         with SessionLocal.begin() as db:
-            session = authorized_session(db, session_id, credentials)
-            if session is None or session.state != "TRUSTED":
+            session = authorized_session(db, session_id, credentials, required_state="TRUSTED")
+            if session is None:
                 return unauthorized(db)
 
             owned_session_ids = select(Session.session_id).where(

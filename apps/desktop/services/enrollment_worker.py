@@ -413,7 +413,7 @@ def main():
                                 "session_id": authority.session["session_id"],
                                 "user_id": authority.session["user_id"],
                                 "bearer_token": authority.token,
-                            }}
+                            }, "last_reauth_at": authority.session.get("last_reauth_at")}
                     elif isinstance(command, str) and command.startswith("auth_"):
                         result = authority.handle(command[5:], request.get("data"))
                     elif isinstance(command, str) and command.startswith("live_") and live:

@@ -52,6 +52,15 @@ const errors = new Set([
 ])
 const fail = (code) => ({ ok: false, code })
 
+function sameBinding(first, second) {
+  return (
+    first.binding.session_id === second.binding.session_id &&
+    first.binding.user_id === second.binding.user_id &&
+    first.binding.bearer_token === second.binding.bearer_token &&
+    first.last_reauth_at === second.last_reauth_at
+  )
+}
+
 function payloadFor(operation, data) {
   if (["status", "list", "lock"].includes(operation)) return {}
   if (!data || typeof data !== "object" || Array.isArray(data)) return null
@@ -112,7 +121,12 @@ function sanitize(operation, value) {
 }
 
 class VaultBridge {
-  constructor(directory, enrollment, onInvalidated, isLocallyRestricted = () => false) {
+  constructor(
+    directory,
+    enrollment,
+    onInvalidated,
+    isLocallyRestricted = () => false
+  ) {
     this.directory = directory
     this.enrollment = enrollment
     this.onInvalidated = onInvalidated
@@ -120,6 +134,7 @@ class VaultBridge {
     this.locallyRestricted = false
     this.generation = 0
     this.child = null
+    this.boundSession = null
     this.pending = null
     this.busy = false
     this.retiring = Promise.resolve()
@@ -142,6 +157,7 @@ class VaultBridge {
     this.generation++
     const child = this.child
     this.child = null
+    this.boundSession = null
     this.pending?.finish(fail(code))
     if (child) {
       this.retiring = new Promise((resolve) => {
@@ -212,12 +228,19 @@ class VaultBridge {
           const reply = JSON.parse(buffer.slice(0, newline))
           buffer = buffer.slice(newline + 1)
           if (reply.version !== 1) throw new Error()
-          if (reply.event === "session_invalidated" && Object.keys(reply).length === 2) {
+          if (
+            reply.event === "session_invalidated" &&
+            Object.keys(reply).length === 2
+          ) {
             void this.retire("UNAUTHORIZED_SESSION")
             return
           }
           const pending = this.pending
-          if (!pending || reply.id !== pending.id || typeof reply.ok !== "boolean")
+          if (
+            !pending ||
+            reply.id !== pending.id ||
+            typeof reply.ok !== "boolean"
+          )
             throw new Error()
           if (reply.ok)
             pending.finish({
@@ -282,12 +305,19 @@ class VaultBridge {
       await this.retiring
       if (!this.enforceLocalPolicy() || generation !== this.generation)
         return fail("VAULT_LOCKED")
+      const session = await this.enrollment.call("vault_binding")
+      if (!this.enforceLocalPolicy() || generation !== this.generation)
+        return fail("VAULT_LOCKED")
+      if (session.error === "BUSY") return fail("BUSY")
+      if (
+        !session.binding ||
+        (this.child && !sameBinding(this.boundSession, session))
+      ) {
+        void this.retire("UNAUTHORIZED_SESSION")
+        return fail("UNAUTHORIZED_SESSION")
+      }
       if (!this.child) {
-        const { binding, error } = await this.enrollment.call("vault_binding")
-        if (!this.enforceLocalPolicy() || generation !== this.generation)
-          return fail("VAULT_LOCKED")
-        if (!binding)
-          return fail(error === "BUSY" ? "BUSY" : "UNAUTHORIZED_SESSION")
+        const { binding } = session
         await mkdir(this.directory, { recursive: true, mode: 0o700 })
         const directory = await lstat(this.directory)
         if (
@@ -306,6 +336,7 @@ class VaultBridge {
           if (generation === this.generation) void this.retire(bound.code)
           return fail(bound.code || "VAULT_LOCKED")
         }
+        this.boundSession = session
       }
       if (!this.enforceLocalPolicy()) return fail("VAULT_LOCKED")
       const id = randomUUID()
@@ -321,6 +352,19 @@ class VaultBridge {
       )
       if (!this.enforceLocalPolicy() || generation !== this.generation)
         return result.ok ? fail("VAULT_LOCKED") : result
+      if (result.ok) {
+        const current = await this.enrollment.call("vault_binding")
+        if (!this.enforceLocalPolicy() || generation !== this.generation)
+          return fail("VAULT_LOCKED")
+        if (current.error === "BUSY") {
+          void this.retire()
+          return fail("BUSY")
+        }
+        if (!current.binding || !sameBinding(session, current)) {
+          void this.retire("UNAUTHORIZED_SESSION")
+          return fail("UNAUTHORIZED_SESSION")
+        }
+      }
       if (
         !result.ok &&
         [
