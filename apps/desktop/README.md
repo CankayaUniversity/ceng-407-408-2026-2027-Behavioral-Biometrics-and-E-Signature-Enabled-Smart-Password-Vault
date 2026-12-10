@@ -292,6 +292,9 @@ The smoke test uses a disposable database and app-data directory. Set
 
 ## APP-04 password vault
 
+For local Chrome or Edge autofill setup on macOS, see the
+[FILL-01 browser extension guide](../browser-extension/README.md).
+
 Start the backend and built Electron app as above. Complete local device
 enrollment and sign in. Under **Vault**, check the vault status, create a vault
 with a master password, and then unlock it. Add an entry, reveal it on demand,
