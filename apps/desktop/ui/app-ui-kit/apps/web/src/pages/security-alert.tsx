@@ -12,6 +12,7 @@ import type {
   SessionState,
 } from "../auth/session-controller"
 import { ReauthenticationAttempt } from "../auth/reauthentication"
+import { desktopReauthenticationAPI } from "../auth/reauthentication"
 import type {
   AttemptPhase,
   ReauthenticationAPI,
@@ -87,10 +88,11 @@ export function SecurityAlert({
   onLogin: () => void
   api?: ReauthenticationAPI
 }) {
+  const [hostAPI] = useState(() => api ?? desktopReauthenticationAPI(window.desktopReauth))
   const [attempt] = useState(
     () =>
       new ReauthenticationAttempt(
-        api,
+        hostAPI,
         () => session.reauthenticationContext(),
         session.confirmReauthentication
       )
@@ -125,20 +127,20 @@ export function SecurityAlert({
         </AlertTitle>
         <AlertDescription>{description}</AlertDescription>
       </Alert>
-      {restricted && !api && (
+      {restricted && !hostAPI && (
         <p className="text-sm text-muted-foreground">
           In-session verification is unavailable in this build. You can start a
           fresh sign-in.
         </p>
       )}
-      {api &&
+      {hostAPI &&
         (restricted || (auth.state === "TRUSTED" && phase === "confirmed")) && (
           <p role="status">{attemptMessages[phase]}</p>
         )}
       <div className="flex flex-wrap gap-2">
         {restricted && (
           <Button
-            disabled={!api || !auth.device_ready || auth.busy || active}
+            disabled={!hostAPI || !session.reauthenticationContext() || active}
             onClick={() => void attempt.start()}
           >
             {phase === "ready" ? "Start verification" : "Retry verification"}

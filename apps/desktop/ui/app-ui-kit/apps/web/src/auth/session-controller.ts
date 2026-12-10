@@ -133,11 +133,11 @@ export class SessionController {
     )
   }
   reauthenticationContext() {
-    return isRestricted(this.state.state) &&
+    return (this.state.state === "SUSPICIOUS" || this.state.state === "REAUTH_REQUIRED") &&
       this.state.device_ready &&
       !this.state.busy &&
       (!this.state.expires_at || Date.parse(this.state.expires_at) > Date.now())
-      ? `${this.generation}:${this.state.state}`
+      ? String(this.generation)
       : null
   }
   invalidate = () => {
@@ -162,10 +162,13 @@ export class SessionController {
   }
   refresh = () => this.checkStatus()
 
-  confirmReauthentication = (current: () => boolean) =>
-    this.reauthenticationContext() && current()
+  confirmReauthentication = async (current: () => boolean) => {
+    while (this.polling && current())
+      await new Promise(resolve => setTimeout(resolve, 25))
+    return this.reauthenticationContext() && current()
       ? this.checkStatus(current)
-      : Promise.resolve(false)
+      : false
+  }
 
   private async checkStatus(current?: () => boolean): Promise<boolean> {
     this.expireLocally()
