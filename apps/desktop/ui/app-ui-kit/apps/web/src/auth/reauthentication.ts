@@ -1,6 +1,10 @@
 /** UI adapter for the trusted host. IDs are opaque attempt handles. */
+type BeginReply =
+  | { attemptId: string; expiresAt: number }
+  | { result: "failed" | "unavailable" | "limit_reached" }
+
 export interface ReauthenticationAPI {
-  begin(signal: AbortSignal): Promise<{ attemptId: string; expiresAt: number }>
+  begin(signal: AbortSignal): Promise<BeginReply>
   verify(
     attemptId: string,
     signal: AbortSignal
@@ -9,7 +13,7 @@ export interface ReauthenticationAPI {
 }
 
 interface DesktopReauthentication {
-  begin(flowId: string): Promise<{ attemptId: string; expiresAt: number }>
+  begin(flowId: string): Promise<BeginReply>
   verify(flowId: string, attemptId: string): Promise<{
     result: "verified" | "failed" | "expired" | "unavailable"
   }>
@@ -61,6 +65,7 @@ export type AttemptPhase =
   | "timeout"
   | "cancelled"
   | "unavailable"
+  | "limit_reached"
 
 const REQUEST_TIMEOUT_MS = 15_000
 
@@ -130,7 +135,7 @@ export class ReauthenticationAttempt {
 
   async start() {
     const context = this.context()
-    if (!this.api || this.active || !context) return
+    if (!this.api || this.active || !context || this.phase === "limit_reached") return
     const attempt = new AbortController()
     this.active = attempt
     this.arm(Date.now() + REQUEST_TIMEOUT_MS, "timeout")
@@ -140,6 +145,7 @@ export class ReauthenticationAttempt {
       if (this.active !== attempt) return
       if (context !== this.context()) return this.finish("cancelled")
       if (Date.now() >= this.deadline) return this.finish("timeout")
+      if (challenge && "result" in challenge) return this.finish(challenge.result)
       if (
         typeof challenge?.attemptId !== "string" ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(challenge.attemptId) ||

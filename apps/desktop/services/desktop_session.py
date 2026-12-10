@@ -253,6 +253,9 @@ class DesktopSession:
                 "user_id": context.user_id,
                 "device_id": context.device_id,
             }, headers={"Authorization": f"Bearer {self.token}"})
+            if response.status_code == 429:
+                if response.json().get("error", {}).get("code") == "REAUTH_ATTEMPT_LIMIT_REACHED":
+                    return {"result": "limit_reached"}
             if response.status_code != 201:
                 self.status()
                 return {"result": "unavailable"}

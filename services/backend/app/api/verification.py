@@ -145,13 +145,15 @@ def verify_device_response(
                 )
                 if locked.rowcount != 1:
                     raise VerificationConflict
+                db.refresh(challenge)
+                db.refresh(session)
 
             now = datetime.now(timezone.utc)
             if challenge.consumed_at is not None:
                 return reject(
                     409, "REPLAY_DETECTED", "Challenge is no longer available."
                 )
-            if challenge.expires_at <= now:
+            if challenge.expires_at <= now or (is_reauth and session.expires_at <= now):
                 return reject(401, "EXPIRED_CHALLENGE", "Challenge has expired.")
             if not is_reauth and not payload.verified:
                 return reject(401, "VERIFICATION_FAILED", "Device verification failed.")

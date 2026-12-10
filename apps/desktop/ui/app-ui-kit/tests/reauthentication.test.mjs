@@ -256,3 +256,20 @@ test("a backend LOCKED session is outside BE-12 challenge eligibility", async ()
   assert.equal(attempt.getSnapshot(), "ready")
   assert.equal(session.trusted(), false)
 })
+
+test("the backend attempt limit remains visible and stops further local retries", async () => {
+  let starts = 0
+  const { attempt, session } = fixture(
+    async () => {
+      starts++
+      return { result: "limit_reached" }
+    },
+    async () => assert.fail("No proof can be submitted without a challenge")
+  )
+  await session.refresh()
+  await attempt.start()
+  assert.equal(attempt.getSnapshot(), "limit_reached")
+  assert.equal(session.trusted(), false)
+  await attempt.start()
+  assert.equal(starts, 1)
+})

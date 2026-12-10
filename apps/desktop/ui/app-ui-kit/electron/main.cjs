@@ -189,7 +189,8 @@ function createWindow() {
         if (reauthFlow !== flow) return { result: "failed" };
         if (!validHandle(reply.attemptId) || !Number.isSafeInteger(reply.expiresAt)) {
           reauthFlow = null;
-          return { result: reply.result === "failed" ? "failed" : "unavailable" };
+          return { result: ["failed", "limit_reached"].includes(reply.result)
+            ? reply.result : "unavailable" };
         }
         flow.phase = "waiting";
         flow.attemptId = reply.attemptId;
