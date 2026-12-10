@@ -64,6 +64,10 @@ export function isRestricted(state: SessionState) {
   )
 }
 
+export function canReauthenticate(state: SessionState) {
+  return state === "SUSPICIOUS" || state === "REAUTH_REQUIRED"
+}
+
 function hasExpired({ state, expires_at }: SessionReply) {
   return (
     (state === "TRUSTED" || state === "AUTH_PENDING" || isRestricted(state)) &&
@@ -133,7 +137,7 @@ export class SessionController {
     )
   }
   reauthenticationContext() {
-    return (this.state.state === "SUSPICIOUS" || this.state.state === "REAUTH_REQUIRED") &&
+    return canReauthenticate(this.state.state) &&
       this.state.device_ready &&
       !this.state.busy &&
       (!this.state.expires_at || Date.parse(this.state.expires_at) > Date.now())

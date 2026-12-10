@@ -224,3 +224,35 @@ test("challenge expiry disarms a pending verification before its reply", async (
   await verifying
   assert.equal(session.trusted(), false)
 })
+
+test("BE-12 entering REAUTH_REQUIRED keeps the pending challenge on the same attempt", async () => {
+  const pendingChallenge = deferred()
+  const { attempt, session, setStatus } = fixture(
+    () => pendingChallenge.promise,
+    async () => "failed"
+  )
+  setStatus(async () => sessionReply("SUSPICIOUS", future()))
+  await session.refresh()
+  const start = attempt.start()
+  setStatus(async () => sessionReply("REAUTH_REQUIRED", future()))
+  await session.refresh()
+  assert.equal(attempt.getSnapshot(), "requesting")
+  pendingChallenge.resolve(challenge("backend-challenge"))
+  await start
+  assert.equal(attempt.getSnapshot(), "waiting")
+  await attempt.verify()
+  assert.equal(attempt.getSnapshot(), "failed")
+  assert.equal(session.trusted(), false)
+})
+
+test("a backend LOCKED session is outside BE-12 challenge eligibility", async () => {
+  const { attempt, session, setStatus } = fixture(
+    () => assert.fail("LOCKED must not issue a challenge"),
+    () => assert.fail("LOCKED must not submit proof")
+  )
+  setStatus(async () => sessionReply("LOCKED", future()))
+  await session.refresh()
+  await attempt.start()
+  assert.equal(attempt.getSnapshot(), "ready")
+  assert.equal(session.trusted(), false)
+})
