@@ -8,6 +8,9 @@ import httpx
 from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 
 
+RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
+
+
 class DesktopSession:
     def __init__(self, enrollment, client):
         self.enrollment = enrollment
@@ -94,13 +97,26 @@ class DesktopSession:
             if not self.future(data["expires_at"]):
                 self.clear("EXPIRED", "SESSION_EXPIRED")
                 return False
+            if data["state"] in RECOVERABLE_STATES and data.get("revoked_at") is None:
+                # Keep the original bearer private for BE-12 recovery and logout.
+                newly_restricted = self.state not in RECOVERABLE_STATES
+                self.session = data
+                self.expires_at = data["expires_at"]
+                self.state, self.reason = data["state"], "SESSION_RESTRICTED"
+                if newly_restricted:
+                    self.on_clear()
+                return False
             if data["state"] != "TRUSTED" or data.get("revoked_at") is not None:
                 state = "REVOKED" if data.get("revoked_at") is not None else data["state"]
-                if state not in {"REVOKED", "EXPIRED", "SUSPICIOUS", "LOCKED", "REAUTH_REQUIRED"}:
+                if state not in {"REVOKED", "EXPIRED", "LOCKED"}:
                     state = "FAILED"
                 self.clear(state, "SESSION_RESTRICTED")
-                if state in {"SUSPICIOUS", "LOCKED", "REAUTH_REQUIRED"}:
+                if state == "LOCKED":
                     self.expires_at = data["expires_at"]
+                return False
+            if self.state in RECOVERABLE_STATES:
+                # The future DEV-12 path must confirm its own current proof before
+                # this host can grant a new vault binding. Polls cannot do that.
                 return False
             self.session = data
             self.expires_at = data["expires_at"]

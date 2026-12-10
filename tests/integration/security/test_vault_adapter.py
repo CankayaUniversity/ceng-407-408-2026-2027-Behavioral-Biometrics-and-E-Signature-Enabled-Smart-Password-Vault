@@ -55,6 +55,12 @@ def environment(tmp_path):
     def respond(request):
         if not network["online"]:
             raise httpx.ConnectError("synthetic network failure", request=request)
+        if network.get("timeout"):
+            raise httpx.ReadTimeout("synthetic timeout", request=request)
+        if "status" in network:
+            return httpx.Response(network["status"])
+        if network.get("malformed"):
+            return httpx.Response(200, content=b"{")
         if (request.url.path != "/v1/sessions/" + snapshot["session_id"]
                 or request.headers.get("Authorization") != "Bearer " + TOKEN):
             return httpx.Response(401)
@@ -118,20 +124,55 @@ def test_lifecycle_crud_and_reopen(environment, caplog):
         assert secret not in caplog.text
 
 
-@pytest.mark.parametrize("restriction", ["SUSPICIOUS", "REAUTH_REQUIRED", "REVOKED", "expired", "offline"])
-def test_backend_restrictions_deny_and_clear_access(environment, restriction):
-    open_adapter, snapshot, network, _ = environment
+@pytest.mark.parametrize("restriction", [
+    "LOCKED", "AUTH_PENDING", "SUSPICIOUS", "REAUTH_REQUIRED", "REVOKED", "EXPIRED",
+    "unknown", "expired", "revoked", "offline", "timeout", "401", "403", "malformed", "owner",
+])
+def test_backend_restrictions_deny_all_protected_operations(environment, restriction):
+    open_adapter, snapshot, network, path = environment
     adapter, service = open_adapter()
     create_and_unlock(adapter)
+    ref = call(adapter, "add_credential", CREDENTIAL)["result"]
+    before = path.read_bytes()
     if restriction == "expired":
         snapshot["expires_at"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    elif restriction == "revoked":
+        snapshot["revoked_at"] = datetime.now(timezone.utc).isoformat()
     elif restriction == "offline":
         network["online"] = False
+    elif restriction in {"timeout", "malformed"}:
+        network[restriction] = True
+    elif restriction in {"401", "403"}:
+        network["status"] = int(restriction)
+    elif restriction == "owner":
+        snapshot["user_id"] = "different-owner"
     else:
         snapshot["state"] = restriction
-    assert_error(call(adapter, "list_credentials"), "UNAUTHORIZED_SESSION")
+    for operation, payload in [
+        ("get_credential", ref), ("list_credentials", None), ("get_vault_status", None),
+        ("create_vault", {"master_password": MASTER}), ("unlock_vault", {"master_password": MASTER}),
+        ("add_credential", CREDENTIAL), ("update_credential", CREDENTIAL | ref),
+        ("delete_credential", ref),
+    ]:
+        assert_error(call(adapter, operation, payload), "UNAUTHORIZED_SESSION")
+    assert service._dek is None
+    assert path.read_bytes() == before
+    assert call(adapter, "lock_vault")["ok"]
+    assert call(adapter, "logout")["ok"]
+
+
+def test_new_reauthentication_generation_cannot_inherit_unlocked_vault(environment):
+    open_adapter, snapshot, _, _ = environment
+    adapter, service = open_adapter()
+    create_and_unlock(adapter)
+    ref = call(adapter, "add_credential", CREDENTIAL)["result"]
+    snapshot["last_reauth_at"] = datetime.now(timezone.utc).isoformat()
+    assert_error(call(adapter, "get_credential", ref), "VAULT_LOCKED")
     assert service._dek is None
     assert call(adapter, "get_vault_status")["result"] == {"state": "locked"}
+    assert_error(call(adapter, "unlock_vault", {"master_password": "incorrect"}), "UNLOCK_FAILED")
+    assert call(adapter, "unlock_vault", {"master_password": MASTER})["ok"]
+    assert call(adapter, "get_credential", ref)["result"]["password"] == PASSWORD
 
 
 def test_untrusted_create_and_logout_are_fail_closed(environment):
@@ -176,7 +217,9 @@ def test_errors_never_return_exception_text(environment, monkeypatch, caplog, pr
     assert caplog.text == ""
 
 
-@pytest.mark.parametrize("scenario", ["unlock-logout", "read-revoke", "read-outage", "read-new-login"])
+@pytest.mark.parametrize("scenario", [
+    "unlock-logout", "read-revoke", "read-restriction", "read-outage", "read-new-login",
+])
 def test_pending_operation_is_denied_at_return_checkpoint(environment, monkeypatch, scenario):
     open_adapter, snapshot, network, _ = environment
     adapter, service = open_adapter()
@@ -210,6 +253,8 @@ def test_pending_operation_is_denied_at_return_checkpoint(environment, monkeypat
             assert paused.wait(timeout=5)
             if scenario == "read-revoke":
                 snapshot["state"] = "REVOKED"
+            elif scenario == "read-restriction":
+                snapshot["state"] = "REAUTH_REQUIRED"
             elif scenario == "read-outage":
                 network["online"] = False
             else:
@@ -299,7 +344,7 @@ def test_subprocess_framing(tmp_path, oversized):
             assert receive(json.dumps({"version": 1, **BINDING}).encode()) == {
                 "version": 1, "id": None, "ok": True, "result": None,
             }
-            assert receive(frame("get_vault_status"))["result"] == {"state": "not_created"}
+            assert receive(frame("lock_vault"))["ok"]
             assert receive(b"{")["error"]["code"] == "INVALID_REQUEST"
             if oversized:
                 assert receive(b"x" * (MAX_REQUEST_BYTES + 1))["error"]["code"] == "REQUEST_TOO_LARGE"

@@ -41,3 +41,60 @@ test("worker operations and invalid inputs are rejected before session lookup", 
       code: "INVALID_REQUEST",
     })
 })
+
+const { EventEmitter } = require("node:events")
+const trustedBinding = {
+  binding: {
+    session_id: "test-session",
+    user_id: "test-user",
+    bearer_token: "test-only",
+  },
+  last_reauth_at: null,
+}
+
+function existingBridge(readBinding) {
+  const bridge = new VaultBridge(null, { call: readBinding }, () => {})
+  const child = new EventEmitter()
+  child.stdin = { end: () => child.emit("close") }
+  bridge.child = child
+  bridge.boundSession = trustedBinding
+  return bridge
+}
+
+test("a direct reveal against a running worker still requires a current native binding", async () => {
+  const bridge = existingBridge(async () => ({}))
+  bridge.exchange = () =>
+    assert.fail("An unauthorized request reached the vault worker")
+  assert.deepEqual(
+    await bridge.call("get", {
+      record_id: "00000000-0000-0000-0000-000000000001",
+    }),
+    {
+      ok: false,
+      code: "UNAUTHORIZED_SESSION",
+    }
+  )
+})
+
+test("a worker's late successful reply is discarded when its native binding changes", async () => {
+  let lookups = 0
+  const bridge = existingBridge(async () =>
+    ++lookups === 1
+      ? trustedBinding
+      : { ...trustedBinding, last_reauth_at: "new-recovery-generation" }
+  )
+  bridge.exchange = async () => ({
+    ok: true,
+    result: { password: "synthetic-sensitive-data" },
+  })
+  assert.deepEqual(
+    await bridge.call("get", {
+      record_id: "00000000-0000-0000-0000-000000000001",
+    }),
+    {
+      ok: false,
+      code: "UNAUTHORIZED_SESSION",
+    }
+  )
+  assert.equal(bridge.child, null)
+})

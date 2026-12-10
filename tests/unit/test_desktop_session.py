@@ -39,6 +39,8 @@ def test_restricted_session_status_never_preserves_vault_authorization(status, b
     assert reply["state"] == expected
     assert reply["authenticated"] is False
     assert reply["expires_at"] == (expires_at if status == 200 else None)
-    assert session.session is None
-    assert session.token is None
+    recoverable = expected in {"SUSPICIOUS", "REAUTH_REQUIRED"}
+    assert (session.session is not None) == recoverable
+    assert session.token == ("fixture-credential" if recoverable else None)
+    assert "fixture-credential" not in str(reply)
     assert cleared == [True]

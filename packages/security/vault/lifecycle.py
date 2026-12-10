@@ -66,6 +66,7 @@ class AuthorizedVault:
         self._epoch_gate = Lock()
         self._epoch = 0
         self._session_generation = session_generation
+        self._unlock_checkpoint: tuple[int, Hashable | None] | None = None
 
     @property
     def state(self) -> VaultState:
@@ -88,15 +89,21 @@ class AuthorizedVault:
         """Capture the revocation epoch and (optionally) backend session version."""
         with self._epoch_gate:
             epoch = self._epoch
-        if self._session_generation is None:
-            return epoch, None
+        generation = None
         try:
-            generation = self._session_generation()
-            hash(generation)
-            return epoch, generation
+            if self._session_generation is not None:
+                generation = self._session_generation()
+                hash(generation)
         except Exception as exc:
             self._backend.lock_vault()
             raise SessionNotAuthorized("Cannot verify session identity") from exc
+        # A logout can advance the epoch while the remote generation check waits.
+        with self._epoch_gate:
+            changed = self._epoch != epoch
+        if changed:
+            self.lock_vault()
+            raise SessionNotAuthorized("Session changed during authorization")
+        return epoch, generation
 
     def _authorize_checkpoint(self, expected: tuple[int, Hashable | None]) -> None:
         # Read authorization and generation under a consistent revocation epoch.
@@ -121,6 +128,9 @@ class AuthorizedVault:
             checkpoint = self._checkpoint()
             if not self._backend.is_unlocked:
                 raise VaultLockedError("Vault must be unlocked")
+            if checkpoint != self._unlock_checkpoint:
+                self.lock_vault()
+                raise VaultLockedError("The session changed; unlock the vault again")
             try:
                 result = operation()
             except BaseException:
@@ -130,6 +140,19 @@ class AuthorizedVault:
             # Do not expose delayed decrypted results after revocation.
             self._authorize_checkpoint(checkpoint)
             return result
+
+    def protected_status(self) -> VaultState:
+        with self._gate:
+            self._authorize()
+            checkpoint = self._checkpoint()
+            if self._backend.is_unlocked and checkpoint != self._unlock_checkpoint:
+                self.lock_vault()
+            state = (
+                VaultState.NOT_CREATED if not self._created else
+                VaultState.UNLOCKED if self._backend.is_unlocked else VaultState.LOCKED
+            )
+            self._authorize_checkpoint(checkpoint)
+            return state
 
     def create_vault(self, master_password: str) -> UUID:
         with self._gate:
@@ -151,10 +174,12 @@ class AuthorizedVault:
                 raise
             # KDF may take time. A new login must not revive the old attempt.
             self._authorize_checkpoint(checkpoint)
+            self._unlock_checkpoint = checkpoint
 
     def lock_vault(self) -> None:
         with self._gate:
             self._backend.lock_vault()
+            self._unlock_checkpoint = None
 
     def restrict_session(self) -> None:
         """Invalidate immediately, then wait for any in-flight vault work to finish.

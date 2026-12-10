@@ -204,6 +204,26 @@ try {
   await status("Vault unlocked.")
   await button("Reveal").click()
   await vault.getByText(updated, { exact: false }).waitFor()
+  const listed = await page.evaluate(() => window.desktopVault.list())
+  assert.equal(listed.ok, true)
+  const recordId = listed.result[0].record_id
+  execFileSync(
+    python,
+    [
+      "-c",
+      "from services.backend.app.database.connection import SessionLocal; from services.backend.app.models import Session; from sqlalchemy import update; s=SessionLocal(); s.execute(update(Session).where(Session.state=='TRUSTED').values(state='SUSPICIOUS')); s.commit()",
+    ],
+    { cwd: repository, env }
+  )
+  await page.getByRole("heading", { name: "Suspicious activity", exact: true }).waitFor()
+  assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
+  const rejected = await page.evaluate(async (id) => window.desktopVault.get(id), recordId)
+  assert.deepEqual(rejected, { ok: false, code: "UNAUTHORIZED_SESSION" })
+  assert.equal((await page.evaluate(() => window.desktopVault.lock())).ok, true)
+  await login()
+  await status("Vault locked.")
+  await unlock(master)
+  await status("Vault unlocked.")
   execFileSync(
     python,
     [

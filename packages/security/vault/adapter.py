@@ -85,7 +85,7 @@ class VaultAdapter:
             case "lock_vault":
                 vault.lock_vault()
             case "get_vault_status":
-                return {"state": vault.state.value}
+                return {"state": vault.protected_status().value}
             case "add_credential":
                 return {"record_id": str(vault.add_credential(request.credential))}
             case "get_credential":

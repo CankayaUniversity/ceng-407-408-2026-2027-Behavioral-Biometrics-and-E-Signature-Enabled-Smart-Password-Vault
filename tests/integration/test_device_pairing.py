@@ -753,3 +753,20 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
         assert session.state == states.get(event, "REAUTH_REQUIRED")
         assert session.expires_at == expiry
         assert (session.last_reauth_at is not None) == (event == "success")
+
+
+@pytest.mark.parametrize("state", ["SUSPICIOUS", "REAUTH_REQUIRED", "LOCKED", "UNKNOWN"])
+def test_audit_api_refuses_restricted_sessions_but_allows_recoverable_status(signed_login, state):
+    client, factory, sid, proof = signed_login
+    login = client.post("/v1/auth/verify", json=proof)
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    with factory.begin() as db:
+        db.get(Session, sid).state = state
+    url = f"/v1/sessions/{sid}"
+    denied = client.get(f"{url}/audit-events", headers=headers)
+    assert denied.status_code == 401
+    assert denied.json()["error"]["code"] == "UNAUTHORIZED"
+    assert client.get(url, headers=headers).status_code == (401 if state == "UNKNOWN" else 200)
+    if state in {"SUSPICIOUS", "REAUTH_REQUIRED"}:
+        assert client.post(f"{url}/revoke", headers=headers).status_code == 200
