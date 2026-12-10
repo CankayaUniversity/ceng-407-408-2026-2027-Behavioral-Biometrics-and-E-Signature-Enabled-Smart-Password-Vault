@@ -69,10 +69,11 @@ try {
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
   const button = (name) => page.getByRole("button", { name, exact: true })
-  const vaultRegion = () => page.getByRole("region", {
-    name: "Password vault",
-    exact: true,
-  })
+  const vaultRegion = () =>
+    page.getByRole("region", {
+      name: "Password vault",
+      exact: true,
+    })
   let vault = vaultRegion()
   const status = (text) =>
     vault.getByRole("status").filter({ hasText: text }).waitFor()
@@ -165,7 +166,9 @@ try {
     assert.equal(encrypted.includes(secret), false)
 
   if (durable) {
-    const identity = readFileSync(path.join(temporary, "profile", "simulator-device.v1.enc"))
+    const identity = readFileSync(
+      path.join(temporary, "profile", "simulator-device.v1.enc")
+    )
     assert.ok(identity.length > 0)
     assert.equal(identity.includes("private_key"), false)
     assert.equal(identity.includes("app04-smoke-device"), false)
@@ -184,7 +187,10 @@ try {
     await status("Vault unlocked.")
     await button("Reveal").click()
     await vault.getByText(updated, { exact: false }).waitFor()
-    assert.deepEqual(readdirSync(directory).filter((name) => name.endsWith(".json")), files)
+    assert.deepEqual(
+      readdirSync(directory).filter((name) => name.endsWith(".json")),
+      files
+    )
   }
 
   await button("Sign out of application").click()
@@ -207,17 +213,50 @@ try {
   const listed = await page.evaluate(() => window.desktopVault.list())
   assert.equal(listed.ok, true)
   const recordId = listed.result[0].record_id
+  // Advance the native clock. The actual VLT-06 timer must retire the idle worker.
+  await desktop.evaluate(() => {
+    const performance = process.getBuiltinModule("node:perf_hooks").performance
+    const now = performance.now.bind(performance)
+    Object.defineProperty(performance, "now", {
+      configurable: true,
+      value: () => now() + 5 * 60 * 1000,
+    })
+  })
+  await status("The vault is locked.")
+  assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
+  assert.deepEqual(
+    await page.evaluate((id) => window.desktopVault.get(id), recordId),
+    {
+      ok: false,
+      code: "VAULT_LOCKED",
+    }
+  )
+  await desktop.evaluate(() => {
+    delete process.getBuiltinModule("node:perf_hooks").performance.now
+  })
+  await page.mouse.move(100, 100)
+  await button("Check vault status").click()
+  await status("Vault locked.")
+  await unlock(master)
+  await status("Vault unlocked.")
+  await button("Reveal").click()
+  await vault.getByText(updated, { exact: false }).waitFor()
   execFileSync(
     python,
     [
       "-c",
-      "from services.backend.app.database.connection import SessionLocal; from services.backend.app.models import Session; from sqlalchemy import update; s=SessionLocal(); s.execute(update(Session).where(Session.state=='TRUSTED').values(state='SUSPICIOUS')); s.commit()",
+      "from datetime import datetime, timezone; from uuid import uuid4; from sqlalchemy import select; from services.backend.app.database.connection import SessionLocal; from services.backend.app.models import Session; from services.backend.app.behavioral_risk_service import ingest_behavioral_risk, RiskIngestResult; from services.backend.app.schemas.behavioral_risk import BehavioralRiskEventRequest; s=SessionLocal(); active=s.scalars(select(Session).where(Session.state=='TRUSTED')).one(); report=BehavioralRiskEventRequest(schema_version=1, claimed_user_id=active.user_id, window_id=uuid4(), profile_id=uuid4(), sequence=1, observed_at=datetime.now(timezone.utc).isoformat(), source='scoped-input', quality='scored', risk_level='elevated'); assert ingest_behavioral_risk(s,active,report) is RiskIngestResult.ACCEPTED; s.commit()",
     ],
     { cwd: repository, env }
   )
-  await page.getByRole("heading", { name: "Suspicious activity", exact: true }).waitFor()
+  await page
+    .getByRole("heading", { name: "Suspicious activity", exact: true })
+    .waitFor()
   assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
-  const rejected = await page.evaluate(async (id) => window.desktopVault.get(id), recordId)
+  const rejected = await page.evaluate(
+    async (id) => window.desktopVault.get(id),
+    recordId
+  )
   assert.deepEqual(rejected, { ok: false, code: "UNAUTHORIZED_SESSION" })
   assert.equal((await page.evaluate(() => window.desktopVault.lock())).ok, true)
   await login()
@@ -232,7 +271,9 @@ try {
     ],
     { cwd: repository, env }
   )
-  await page.getByRole("heading", { name: "Authentication failed", exact: true }).waitFor()
+  await page
+    .getByRole("heading", { name: "Authentication failed", exact: true })
+    .waitFor()
   assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
   assert.equal(
     (await page.evaluate(() => window.desktopVault.status())).code,
@@ -259,9 +300,17 @@ try {
     page = await desktop.firstWindow()
     await button("Login").click()
     await button("Begin sign-in").click()
-    await page.getByRole("status").filter({ hasText: "The backend could not accept this device" }).waitFor()
-    assert.equal((await page.evaluate(() => window.desktopVault.status())).code, "UNAUTHORIZED_SESSION")
-    console.log("ACC-01 full Electron restart restored the same locked vault, and revoked-device login was denied.")
+    await page
+      .getByRole("status")
+      .filter({ hasText: "The backend could not accept this device" })
+      .waitFor()
+    assert.equal(
+      (await page.evaluate(() => window.desktopVault.status())).code,
+      "UNAUTHORIZED_SESSION"
+    )
+    console.log(
+      "ACC-01 full Electron restart restored the same locked vault, and revoked-device login was denied."
+    )
   }
   assert.deepEqual(errors, [])
   console.log(

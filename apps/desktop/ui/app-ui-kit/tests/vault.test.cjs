@@ -52,8 +52,13 @@ const trustedBinding = {
   last_reauth_at: null,
 }
 
-function existingBridge(readBinding) {
-  const bridge = new VaultBridge(null, { call: readBinding }, () => {})
+function existingBridge(readBinding, isRestricted) {
+  const bridge = new VaultBridge(
+    null,
+    { call: readBinding },
+    () => {},
+    isRestricted
+  )
   const child = new EventEmitter()
   child.stdin = { end: () => child.emit("close") }
   bridge.child = child
@@ -96,5 +101,78 @@ test("a worker's late successful reply is discarded when its native binding chan
       code: "UNAUTHORIZED_SESSION",
     }
   )
+  assert.equal(bridge.child, null)
+})
+
+test("native inactivity denies new operations and invalidates pending binding", async () => {
+  let restricted = false
+  let resolveBinding
+  const invalidations = []
+  const bridge = new VaultBridge(
+    null,
+    {
+      call: () =>
+        new Promise((resolve) => {
+          resolveBinding = resolve
+        }),
+    },
+    (code) => invalidations.push(code),
+    () => restricted
+  )
+
+  const pending = bridge.call("unlock", { master_password: "test-password" })
+  await new Promise((resolve) => setImmediate(resolve))
+  restricted = true
+  assert.equal(bridge.enforceLocalPolicy(), false)
+  assert.deepEqual(await bridge.call("status"), {
+    ok: false,
+    code: "VAULT_LOCKED",
+  })
+
+  restricted = false
+  resolveBinding({ binding: { user_id: "test-user" } })
+  assert.deepEqual(await pending, { ok: false, code: "VAULT_LOCKED" })
+  assert.deepEqual(invalidations, ["VAULT_LOCKED"])
+  assert.equal(bridge.child, null)
+})
+
+test("idle deadline passing during the final binding check discards a successful read", async () => {
+  const checking = Promise.withResolvers()
+  const binding = Promise.withResolvers()
+  let now = 0
+  let calls = 0
+  const bridge = existingBridge(
+    () => {
+      if (++calls === 1) return trustedBinding
+      checking.resolve()
+      return binding.promise
+    },
+    () => now >= 10
+  )
+  bridge.exchange = async () => ({
+    ok: true,
+    result: { password: "synthetic-secret" },
+  })
+  const pending = bridge.call("get", {
+    record_id: "00000000-0000-0000-0000-000000000001",
+  })
+  await checking.promise
+  now = 10
+  binding.resolve(trustedBinding)
+  assert.deepEqual(await pending, { ok: false, code: "VAULT_LOCKED" })
+  assert.equal(bridge.child, null)
+})
+
+test("a different session cannot use a running worker for the same owner", async () => {
+  const bridge = existingBridge(async () => ({
+    ...trustedBinding,
+    binding: { ...trustedBinding.binding, session_id: "replacement-session" },
+  }))
+  bridge.exchange = () =>
+    assert.fail("The old worker received a replacement session's request")
+  assert.deepEqual(await bridge.call("status"), {
+    ok: false,
+    code: "UNAUTHORIZED_SESSION",
+  })
   assert.equal(bridge.child, null)
 })

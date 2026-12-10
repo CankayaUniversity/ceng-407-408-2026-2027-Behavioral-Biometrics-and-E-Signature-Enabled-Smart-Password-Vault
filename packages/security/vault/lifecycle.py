@@ -117,6 +117,11 @@ class AuthorizedVault:
         with self._epoch_gate:
             self._epoch += 1
 
+    def unlocked_generation_matches(self, generation: Hashable) -> bool:
+        """Check the key's generation without waiting behind an in-flight operation."""
+        checkpoint = self._unlock_checkpoint
+        return checkpoint is None or checkpoint[1] == generation
+
     def _authorize(self) -> None:
         if not self._is_allowed():
             self._backend.lock_vault()

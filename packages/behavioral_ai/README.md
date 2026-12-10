@@ -150,3 +150,23 @@ claimed-user verification. Explicitly labeled synthetic playback and a local
 KeyRecs free-text adapter are also available. See
 [setup, dataset findings, lifecycle and limits](../../docs/ai-05-realtime-verification.md)
 and the [versioned result contract](../../contracts/behavioral_verification.md).
+
+## AI-06 Real-Time Risk Events
+
+The verifier uses distance, where a smaller value means a closer match.
+A distance at or below the development threshold produces `low` risk.
+A distance above the threshold produces `elevated` risk.
+
+Insufficient data, collector errors, and unavailable profiles are
+reported separately and carry no risk level. An unknown user maps to
+`profile_unavailable` in the BE-11 event.
+
+Set `BEHAVIORAL_CALIBRATION_REPORT` before starting the desktop app to
+enable live reporting with a compatible development calibration report.
+Without that report, local demo verification remains available and the
+worker does not send live risk events.
+
+The integration test uses a synthetic window and a fixed test threshold.
+It verifies delivery and ordering without measuring live model accuracy.
+Risk reports are inputs to backend policy and cannot grant session trust
+or unlock the vault by themselves.

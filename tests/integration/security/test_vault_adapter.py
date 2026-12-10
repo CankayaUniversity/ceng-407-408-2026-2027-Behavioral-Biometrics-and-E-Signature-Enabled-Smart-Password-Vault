@@ -355,3 +355,49 @@ def test_subprocess_framing(tmp_path, oversized):
         finally:
             if process.poll() is None:
                 process.kill()
+
+
+@pytest.mark.parametrize("restriction", [
+    "SUSPICIOUS", "LOCKED", "REAUTH_REQUIRED", "REVOKED", "expired", "offline", "recovered-generation",
+])
+def test_idle_worker_locks_without_a_vault_request(environment, restriction):
+    open_adapter, snapshot, network, _ = environment
+    adapter, service = open_adapter()
+    create_and_unlock(adapter)
+    requests, responses = Queue(), Queue()
+
+    class Source:
+        def readline(self, size):
+            return requests.get(timeout=5)[:size]
+
+    class Sink:
+        def write(self, data):
+            responses.put(json.loads(data))
+
+        def flush(self):
+            pass
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        worker = executor.submit(serve, adapter, Source(), Sink(), policy_interval=0.01)
+        try:
+            if restriction == "offline":
+                network["online"] = False
+            elif restriction == "expired":
+                snapshot["expires_at"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+            elif restriction == "recovered-generation":
+                snapshot["last_reauth_at"] = datetime.now(timezone.utc).isoformat()
+            else:
+                snapshot["state"] = restriction
+
+            assert responses.get(timeout=5) == {"version": 1, "event": "session_invalidated"}
+            assert_error(call(adapter, "list_credentials"), "UNAUTHORIZED_SESSION")
+        finally:
+            requests.put(b"")
+        worker.result(timeout=5)
+
+    adapter.retire(shutdown=True)
+    adapter.retire(shutdown=True)
+    assert service._dek is None
+    network["online"] = True
+    snapshot["state"] = "TRUSTED"
+    assert_error(call(adapter, "unlock_vault", {"master_password": MASTER}), "UNAUTHORIZED_SESSION")
