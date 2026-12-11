@@ -73,7 +73,8 @@ export function EnrollmentPage() {
   const started = state.status !== "idle"
   const busy = state.status === "running"
   const snapshot = state.snapshot
-  const input = { displayName, deviceId, fingerSlot }
+  const [threeFinger, setThreeFinger] = useState(false)
+  const input = { displayName, deviceId, fingerSlot, threeFinger }
 
   useEffect(() => {
     heading.current?.focus()
@@ -263,6 +264,9 @@ export function EnrollmentPage() {
                         </option>
                       ))}
                     </select>
+                    <label><input type="checkbox" checked={threeFinger}
+                      onChange={(event) => setThreeFinger(event.target.checked)} /> Use simulated three-finger recovery
+                      (right index, middle, then ring)</label>
                   </div>
                 </>
               )}

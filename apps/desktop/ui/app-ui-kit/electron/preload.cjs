@@ -38,7 +38,7 @@ contextBridge.exposeInMainWorld("desktopAuth", {
 
 contextBridge.exposeInMainWorld("desktopReauth", {
   begin: flowId => ipcRenderer.invoke("reauth:begin", { flowId }),
-  verify: (flowId, attemptId) => ipcRenderer.invoke("reauth:verify", { flowId, attemptId }),
+  verify: (flowId, attemptId, scans) => ipcRenderer.invoke("reauth:verify", { flowId, attemptId, scans }),
   cancel: flowId => ipcRenderer.invoke("reauth:cancel", { flowId }),
   finish: (flowId, attemptId) => ipcRenderer.invoke("reauth:finish", { flowId, attemptId }),
 })

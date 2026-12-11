@@ -10,7 +10,7 @@ from apps.desktop.services.live_behavior import LiveBehaviorSession
 from tests.integration.test_desktop_enrollment import enrollment_api, INPUT
 from packages.behavioral_ai.realtime.playback import synthetic_window
 from services.backend.app.api import sessions
-from services.backend.app.models import Session
+from services.backend.app.models import AuthChallenge, Session
 
 
 @pytest.fixture
@@ -163,3 +163,40 @@ def test_profile_deletion_and_pause_drop_partial_windows(live):
     assert not instance.service.samples and not instance.service.active
     result = instance.handle("samples", {"samples": synthetic_window(3)})
     assert result["status"] == "paused" and result["verification"] is None
+
+
+@pytest.mark.parametrize("invalid", [
+    [], ["right_index"], ["right_ring", "right_middle", "right_index"],
+    ["right_index"] * 3, None,
+])
+def test_simulated_sequence_requires_fresh_complete_order(enrollment_api, tmp_path, monkeypatch, invalid):
+    client, factory = enrollment_api
+    monkeypatch.setattr(sessions, "SessionLocal", factory)
+    worker = EnrollmentWorker(client)
+    assert worker.register(INPUT | {"threeFinger": True})["error"] is None
+    assert worker.complete()["error"] is None
+    restored = EnrollmentWorker(client)
+    identity = worker.export_device_identity()["identity"]
+    assert restored.restore_device_identity(identity)["error"] is None
+    instance = LiveBehaviorSession(restored, client, tmp_path / "profiles")
+    order = ["right_index", "right_middle", "right_ring"]
+    try:
+        sign_in(instance)
+        authority = instance.authority
+        with factory.begin() as db:
+            db.get(Session, authority.session["session_id"]).state = "SUSPICIOUS"
+        first = authority.reauth_begin()
+        assert first["threeFinger"] is True
+        assert authority.reauth_verify(first["attemptId"], invalid)["result"] == "failed"
+        expired = authority.reauth_begin()
+        challenge_id = authority.reauth_context.active.challenge.challenge_id
+        with factory.begin() as db:
+            db.get(AuthChallenge, challenge_id).expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        assert authority.reauth_verify(expired["attemptId"], order)["result"] == "expired"
+        assert not authority.status()["authenticated"]
+        second = authority.reauth_begin()
+        assert authority.reauth_verify(first["attemptId"], order)["result"] == "failed"
+        assert authority.reauth_verify(second["attemptId"], order)["result"] == "verified"
+        assert authority.reauth_verify(second["attemptId"], order)["result"] == "failed"
+    finally:
+        instance.logout()

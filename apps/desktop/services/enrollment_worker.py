@@ -30,12 +30,22 @@ from packages.device_protocol.protocol.reauthentication import ReauthenticationA
 from packages.device_protocol.protocol.signing import DeviceSigner
 
 
+SIMULATED_ORDER = (FingerSlot.RIGHT_INDEX, FingerSlot.RIGHT_MIDDLE, FingerSlot.RIGHT_RING)
+
+
+def enroll_slots(device, user_id, login_slot, three_finger):
+    slots = (login_slot, *SIMULATED_ORDER) if three_finger else (login_slot,)
+    enrollment = FingerprintEnrollmentService(device)
+    return all(enrollment.enroll_finger(user_id, slot.value) for slot in dict.fromkeys(slots))
+
+
 class EnrollmentWorker:
     def __init__(self, client):
         self.client = client
         self.device = None
         self.registration = None
         self.slot = None
+        self.three_finger = False
         self.enrolled = False
         self.paired = False
         self.uncertain = False
@@ -61,7 +71,7 @@ class EnrollmentWorker:
         if not self.paired or not self.enrolled or self.uncertain:
             return self.result("RE_ENROLLMENT_REQUIRED")
         return {"identity": {
-            "version": 1,
+            "version": 2 if self.three_finger else 1,
             "user_id": self.registration["user_id"],
             "device_id": self.device.device_id,
             "finger_slot": self.slot.value,
@@ -76,7 +86,7 @@ class EnrollmentWorker:
                 not isinstance(data, dict)
                 or data.keys() != {"version", "user_id", "device_id", "finger_slot", "private_key"}
                 or type(data["version"]) is not int
-                or data["version"] != 1
+                or data["version"] not in (1, 2)
             ):
                 raise ValueError()
             user_id = data["user_id"]
@@ -92,11 +102,12 @@ class EnrollmentWorker:
             slot = FingerSlot(data["finger_slot"])
             signer = DeviceSigner.from_private_bytes(b64decode(data["private_key"], validate=True))
             device = MockFingerprintDevice(device_id, signer=signer)
-            if not FingerprintEnrollmentService(device).enroll_finger(user_id, slot.value):
+            if not enroll_slots(device, user_id, slot, data["version"] == 2):
                 raise ValueError()
         except (ValueError, TypeError):
             return self.result("DEVICE_IDENTITY_UNREADABLE")
 
+        self.three_finger = data["version"] == 2
         self.device = device
         self.registration = {"user_id": user_id}
         self.slot = slot
@@ -147,6 +158,9 @@ class EnrollmentWorker:
             self.slot = FingerSlot(data.get("fingerSlot"))
         except (ValueError, TypeError):
             return self.result("VALIDATION_ERROR")
+        self.three_finger = data.get("threeFinger", False)
+        if type(self.three_finger) is not bool:
+            return self.result("VALIDATION_ERROR")
         self.device = MockFingerprintDevice(device_id.strip())
         self.started = True
         user, error = self.post("/v1/users", {"display_name": name.strip()})
@@ -164,8 +178,8 @@ class EnrollmentWorker:
         if expiry <= datetime.now(timezone.utc):
             return self.result("PAIRING_EXPIRED")
         if not self.enrolled:
-            self.enrolled = FingerprintEnrollmentService(self.device).enroll_finger(
-                self.registration["user_id"], self.slot.value
+            self.enrolled = enroll_slots(
+                self.device, self.registration["user_id"], self.slot, self.three_finger
             )
             if not self.enrolled:
                 return self.result("DEVICE_REJECTED", retryable=True)
@@ -238,6 +252,7 @@ class EnrollmentWorker:
         active_challenge_id: str,
         active_request_id: str,
         scan_success: bool,
+        scans=None,
     ) -> AuthenticationResponse:
 
         if self.uncertain:
@@ -262,6 +277,14 @@ class EnrollmentWorker:
             active_challenge_id=active_challenge_id,
             active_request_id=active_request_id,
         )
+
+        if self.three_finger:
+            scan_success = (
+                scan_success and isinstance(scans, list)
+                and scans == [slot.value for slot in SIMULATED_ORDER]
+                and all(self.device.verify_finger(self.registration["user_id"], slot, scan_success=True)
+                        for slot in SIMULATED_ORDER)
+            )
 
         return self.device.respond_to_challenge(
             attempt.challenge,

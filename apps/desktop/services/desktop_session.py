@@ -263,13 +263,16 @@ class DesktopSession:
             context.activate(attempt)
             expires = datetime.fromisoformat(attempt.challenge.expires_at.replace("Z", "+00:00"))
             self.reauth_handle = uuid4().hex
-            return {"attemptId": self.reauth_handle, "expiresAt": int(expires.timestamp() * 1000)}
+            reply = {"attemptId": self.reauth_handle, "expiresAt": int(expires.timestamp() * 1000)}
+            if worker.three_finger:
+                reply["threeFinger"] = True
+            return reply
         except httpx.RequestError:
             return {"result": "unavailable"}
         except (ValueError, TypeError, KeyError):
             return {"result": "failed"}
 
-    def reauth_verify(self, handle):
+    def reauth_verify(self, handle, scans=None):
         context = self.reauth_context
         if handle is None or handle != self.reauth_handle or context is None or context.active is None:
             return {"result": "failed"}
@@ -283,6 +286,7 @@ class DesktopSession:
                 active_challenge_id=challenge.challenge_id,
                 active_request_id=challenge.request_id,
                 scan_success=True,
+                scans=scans,
             )
             self.reauth_proof_sent = True
             response = self.client.post("/v1/auth/verify", json=asdict(proof),
@@ -338,7 +342,9 @@ class DesktopSession:
         if command == "reauth_begin":
             return self.reauth_begin()
         if command == "reauth_verify":
-            return self.reauth_verify(data.get("attemptId") if isinstance(data, dict) else None)
+            if not isinstance(data, dict):
+                return {"result": "failed"}
+            return self.reauth_verify(data.get("attemptId"), data.get("scans"))
         if command == "reauth_cancel":
             return self.reauth_cancel()
         return {**self.snapshot(), "reason": "INVALID_COMMAND"}

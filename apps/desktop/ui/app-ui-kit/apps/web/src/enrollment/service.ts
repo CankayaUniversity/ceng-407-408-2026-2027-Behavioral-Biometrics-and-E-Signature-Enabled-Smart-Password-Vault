@@ -2,6 +2,7 @@ export type EnrollmentInput = {
   displayName: string
   deviceId: string
   fingerSlot: string
+  threeFinger?: boolean
 }
 export type EnrollmentSnapshot = {
   userId: string | null
