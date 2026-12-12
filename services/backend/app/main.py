@@ -20,6 +20,7 @@ from .api.challenges import router as challenges_router
 from .api.verification import router as verification_router
 
 from .api.sessions import router as sessions_router
+from .api.vault_sync import router as vault_sync_router
 from .api.linked_devices import phone_assets, router as linked_devices_router
 
 
@@ -44,6 +45,7 @@ app.include_router(devices_router)
 app.include_router(challenges_router)
 app.include_router(verification_router)
 app.include_router(sessions_router)
+app.include_router(vault_sync_router)
 app.include_router(linked_devices_router)
 app.mount("/phone", phone_assets(), name="phone")
 

@@ -60,6 +60,22 @@ function createWindow() {
     () => screenLocked || suspended || rendererUnavailable ||
       performance.now() - lastActivity >= VAULT_IDLE_MS
   );
+  let syncing = false;
+  contents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !input.shift || !(input.meta || input.control) ||
+        input.code !== "KeyY" || input.isAutoRepeat) return;
+    event.preventDefault();
+    const blocked = () => window.isDestroyed() || screenLocked || suspended ||
+      rendererUnavailable || authChangesPending > 0 || !!reauthFlow || managingDevices;
+    if (syncing || blocked()) return;
+    syncing = true;
+    const { dialog } = require("electron");
+    void require("./sync.cjs").syncVault({ window, vault, enrollment, blocked, userData, dialog, safeStorage })
+      .catch(() => {
+        if (!blocked()) dialog.showErrorBox("Sync stopped",
+          "Check the unlocked vault, trusted session, key storage and latest revision before retrying.");
+      }).finally(() => { syncing = false; });
+  });
   let managingDevices = false;
   contents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown" || !input.shift || !(input.meta || input.control) ||
@@ -67,7 +83,7 @@ function createWindow() {
     event.preventDefault();
     const blocked = () => window.isDestroyed() || screenLocked || suspended ||
       rendererUnavailable || authChangesPending > 0 || !!reauthFlow;
-    if (managingDevices || blocked()) return;
+    if (syncing || managingDevices || blocked()) return;
     managingDevices = true;
     void require("./devices.cjs").manageDevices(window, enrollment, blocked, require("electron"))
       .finally(() => { managingDevices = false; });
