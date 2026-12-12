@@ -249,7 +249,7 @@ def test_desktop_sends_completed_windows_to_be11(
         assert all(event.profile_id == live.service.profile_id for event in events)
         assert all(event.quality == "scored" for event in events)
         assert all(event.risk_level == "low" for event in events)
-        
+
 def test_elevated_risk_marks_session_suspicious_and_preserves_expiry(risk_api):
     client, factory = risk_api
     url, headers, report = seed_session(factory)

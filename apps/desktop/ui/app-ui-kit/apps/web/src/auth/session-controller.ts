@@ -64,6 +64,10 @@ export function isRestricted(state: SessionState) {
   )
 }
 
+export function canReauthenticate(state: SessionState) {
+  return state === "SUSPICIOUS" || state === "REAUTH_REQUIRED"
+}
+
 function hasExpired({ state, expires_at }: SessionReply) {
   return (
     (state === "TRUSTED" || state === "AUTH_PENDING" || isRestricted(state)) &&
@@ -133,11 +137,11 @@ export class SessionController {
     )
   }
   reauthenticationContext() {
-    return isRestricted(this.state.state) &&
+    return canReauthenticate(this.state.state) &&
       this.state.device_ready &&
       !this.state.busy &&
       (!this.state.expires_at || Date.parse(this.state.expires_at) > Date.now())
-      ? `${this.generation}:${this.state.state}`
+      ? String(this.generation)
       : null
   }
   invalidate = () => {
@@ -162,12 +166,21 @@ export class SessionController {
   }
   refresh = () => this.checkStatus()
 
-  confirmReauthentication = (current: () => boolean) =>
-    this.reauthenticationContext() && current()
-      ? this.checkStatus(current)
-      : Promise.resolve(false)
+  confirmReauthentication = async (
+    current: () => boolean,
+    finish?: () => Promise<boolean>
+  ) => {
+    while (this.polling && current())
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    return this.reauthenticationContext() && current()
+      ? this.checkStatus(current, finish)
+      : false
+  }
 
-  private async checkStatus(current?: () => boolean): Promise<boolean> {
+  private async checkStatus(
+    current?: () => boolean,
+    finish?: () => Promise<boolean>
+  ): Promise<boolean> {
     this.expireLocally()
     if (!this.api || this.polling || this.state.busy) return false
     const generation = this.generation
@@ -180,6 +193,10 @@ export class SessionController {
       const reply = parse(result)
       if (reply.state === "TRUSTED" && this.recoveryRequired) {
         if (!current) return false
+        if (!hasExpired(reply) && finish) {
+          if (!(await finish()) || generation !== this.generation || !current())
+            return false
+        }
         if (!hasExpired(reply)) this.recoveryRequired = false
       }
       this.accept(reply)

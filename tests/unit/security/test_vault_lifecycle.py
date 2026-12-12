@@ -226,3 +226,24 @@ def test_concurrent_logout_invalidates_inflight_unlock():
     finally:
         resume.set()
         thread.join(timeout=5)
+
+
+def test_restriction_during_final_generation_query_discards_plaintext():
+    backend = FakeVault()
+    check = 0
+    reading = False
+
+    def generation():
+        nonlocal check
+        if reading:
+            check += 1
+            if check == 2:
+                vault.restrict_session()
+        return "same-backend-generation"
+
+    vault = AuthorizedVault(backend, lambda: True, session_generation=generation)
+    vault.unlock_vault("correct")
+    reading = True
+    with pytest.raises(SessionNotAuthorized):
+        vault.get_credential(uuid4())
+    assert not backend.is_unlocked

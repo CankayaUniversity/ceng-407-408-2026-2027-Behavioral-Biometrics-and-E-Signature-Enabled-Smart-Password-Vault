@@ -292,6 +292,9 @@ The smoke test uses a disposable database and app-data directory. Set
 
 ## APP-04 password vault
 
+For local Chrome or Edge autofill setup on macOS, see the
+[FILL-01 browser extension guide](../browser-extension/README.md).
+
 Start the backend and built Electron app as above. Complete local device
 enrollment and sign in. Under **Vault**, check the vault status, create a vault
 with a master password, and then unlock it. Add an entry, reveal it on demand,
@@ -308,11 +311,35 @@ The native host privately obtains the authenticated APP-03 session binding and
 starts the existing VLT-05 worker. APP-03 credentials never reach the renderer
 through the vault API. Master passwords and entry details travel only via local
 IPC and are excluded from backend requests and application logs. The worker
-checks session validity during vault operations. Remote restrictions are also
-detected by APP-03 polling. Local lock and sign-out invalidate pending replies
-immediately. A write already committed to disk may survive a late restriction.
+checks session validity during vault operations and polls the bound backend
+session every five seconds while idle. Restriction, expiry, revocation, an
+invalid status response or loss of backend connectivity retire the worker
+binding and lock the vault. Recovery requires a currently trusted session and
+the master password.
+
+Five minutes without input in the desktop window locks the vault locally.
+Screen lock, suspend, sign-out, window closure and worker loss also retire
+the active vault worker. Local lock invalidates pending replies immediately.
+The worker drops its active key reference and the renderer clears displayed
+credentials and pending forms. A write already committed to disk may survive
+a late restriction.
 
 Run `npm run test:vault` in the UI kit for native checks. Run
 `npm run test:vault:desktop` after the web build for real Electron and backend
 coverage. The latter uses synthetic credentials, a temporary database and
 app directory, with port 8000 free and `AEGIS_PYTHON` set if needed.
+
+### Optional simulated three-finger recovery (DEV-11)
+
+During initial device enrollment, select **Use simulated three-finger recovery**.
+The simulator enrolls the right index, middle and ring slots for recovery in
+that order. The selected login slot still handles ordinary sign-in. This mode
+is stored with the paired device identity. Existing single-slot identities
+continue using their original policy. Changing the mode requires enrolling
+a new device identity.
+
+After starting recovery, choose three simulated slots and submit them before
+the backend challenge expires. Each submission consumes the local attempt.
+A partial, repeated or out-of-order sequence produces a signed failed outcome.
+Cancel, expiry and retry discard pending input. Retry starts a fresh challenge.
+The desktop simulates selections and does not capture physical fingerprints.

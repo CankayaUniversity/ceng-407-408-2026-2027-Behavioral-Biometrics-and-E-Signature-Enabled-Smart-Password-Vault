@@ -36,6 +36,16 @@ contextBridge.exposeInMainWorld("desktopAuth", {
   },
 })
 
+contextBridge.exposeInMainWorld("desktopReauth", {
+  begin: flowId => ipcRenderer.invoke("reauth:begin", { flowId }),
+  verify: (flowId, attemptId, scans) => ipcRenderer.invoke(
+    "reauth:verify",
+    scans === undefined ? { flowId, attemptId } : { flowId, attemptId, scans }
+  ),
+  cancel: flowId => ipcRenderer.invoke("reauth:cancel", { flowId }),
+  finish: (flowId, attemptId) => ipcRenderer.invoke("reauth:finish", { flowId, attemptId }),
+})
+
 contextBridge.exposeInMainWorld("desktopVault", {
   status: () => ipcRenderer.invoke("vault:status"),
   create: master_password => ipcRenderer.invoke("vault:create", { master_password }),

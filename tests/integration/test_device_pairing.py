@@ -1,6 +1,8 @@
 from base64 import urlsafe_b64encode
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -9,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from apps.desktop.services.desktop_session import DesktopSession
 from packages.device_protocol.fingerprint.models import FingerSlot
 from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 from packages.device_protocol.simulator.mock_device import MockFingerprintDevice
@@ -699,7 +702,9 @@ def test_reauth_retry_replaces_challenge_and_preserves_session_expiry(signed_log
     "success", "failed_scan", "retry", "new_risk", "new_risk_multi_window",
     "revoked", "expired", "challenge_timeout",
 ])
-def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, event, monkeypatch):
+def test_reauth_proof_obeys_current_session_policy(
+    signed_login_with_device, event, monkeypatch, tmp_path
+):
     if event == "new_risk_multi_window":
         from packages.behavioral_ai.realtime.suspicious_activity import EvidencePolicy
         from services.backend.app import behavioral_risk_service
@@ -710,6 +715,28 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
     assert login.status_code == 200, login.text
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     url = f"/v1/sessions/{sid}"
+    if event == "success":
+        from packages.security.crypto.config import Argon2Config
+        from packages.security.vault.lifecycle import AuthorizedVault, VaultState
+        from packages.security.vault.service import VaultLockedError, VaultService
+        from packages.security.vault.session_authority import BackendSessionAuthority
+        from packages.security.vault.storage import JsonVaultStorage
+
+        client.base_url = "https://testserver"
+        authority = BackendSessionAuthority(
+            client=client, session_id=sid, user_id=login.json()["session"]["user_id"],
+            bearer_token=login.json()["access_token"],
+        )
+        backend = VaultService(
+            JsonVaultStorage(tmp_path / "vault.json"),
+            Argon2Config(memory_cost_kib=8192, time_cost=1, parallelism=1),
+        )
+        vault = AuthorizedVault(
+            backend, authority.permitted, vault_exists=False, session_generation=authority.generation,
+        )
+        vault.create_vault("synthetic-master-password")
+        vault.unlock_vault("synthetic-master-password")
+        assert backend.is_unlocked
     with factory.begin() as db:
         session = db.get(Session, sid)
         expiry = session.expires_at
@@ -751,6 +778,13 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
         assert result.json()["session"]["session_id"] == sid
         assert "access_token" not in result.json()
         assert client.get(url, headers=headers).json()["state"] == "TRUSTED"
+        assert not vault.unlocked_generation_matches(authority.generation())
+        assert vault.protected_status() is VaultState.LOCKED
+        assert not backend.is_unlocked
+        with pytest.raises(VaultLockedError):
+            vault.list_credentials()
+        vault.unlock_vault("synthetic-master-password")
+        assert vault.list_credentials() == []
     if event in ("success", "failed_scan"):
         assert client.post("/v1/auth/verify", headers=headers, json=proof).status_code == 409
     with factory() as db:
@@ -759,3 +793,204 @@ def test_reauth_proof_obeys_current_session_policy(signed_login_with_device, eve
         assert session.state == states.get(event, "REAUTH_REQUIRED")
         assert session.expires_at == expiry
         assert (session.last_reauth_at is not None) == (event == "success")
+
+
+def test_desktop_observes_be12_restriction_until_trusted_attempt_handoff(signed_login_with_device):
+    client, _, session_id, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200
+    body = login.json()
+    snapshot = body["session"]
+    user_id = snapshot["user_id"]
+    token = body["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    url = f"/v1/sessions/{session_id}"
+    enrollment = SimpleNamespace(
+        paired=True, enrolled=True, uncertain=False, device=device,
+        registration={"user_id": user_id}, slot=FingerSlot.RIGHT_INDEX,
+    )
+    desktop = DesktopSession(enrollment, client)
+    desktop.session, desktop.token = snapshot, token
+    assert desktop.authorized()
+
+    report = dict(
+        schema_version=1, claimed_user_id=user_id, sequence=1, window_id=str(uuid4()),
+        profile_id=str(uuid4()), quality="scored", source="scoped-input",
+        observed_at=datetime.now(timezone.utc).isoformat(), risk_level="elevated",
+    )
+    assert client.post(f"{url}/behavioral-risk-events", headers=headers, json=report).status_code == 202
+    restricted = desktop.status()
+    assert restricted["state"] == "SUSPICIOUS"
+    assert restricted["authenticated"] is False
+    assert restricted["expires_at"] == snapshot["expires_at"]
+    assert "access_token" not in restricted and "session_id" not in restricted
+
+    # The test drives the real BE-12 API on behalf of a future trusted caller.
+    issued = client.post("/v1/auth/challenges", headers=headers, json=dict(
+        purpose="reauthentication", session_id=session_id, user_id=user_id, device_id=device.device_id,
+    ))
+    assert issued.status_code == 201
+    assert desktop.status()["state"] == "REAUTH_REQUIRED"
+    assert not desktop.authorized()
+    challenge = AuthenticationChallenge(**issued.json()["challenge"])
+    proof = asdict(device.respond_to_challenge(challenge, FingerSlot.RIGHT_INDEX, scan_success=True))
+    wrong_device = client.post("/v1/auth/verify", headers=headers, json={
+        **proof, "device_id": "different-test-device",
+    })
+    assert wrong_device.status_code == 401
+    assert wrong_device.json()["error"]["code"] == "DEVICE_MISMATCH"
+    other_signer = MockFingerprintDevice(device.device_id)
+    other_signer.enroll(user_id)
+    other_signer.enroll_finger(user_id, FingerSlot.RIGHT_INDEX)
+    wrong_key = client.post("/v1/auth/verify", headers=headers, json=asdict(
+        other_signer.respond_to_challenge(challenge, FingerSlot.RIGHT_INDEX, scan_success=True)
+    ))
+    assert wrong_key.status_code == 401
+    assert wrong_key.json()["error"]["code"] == "INVALID_SIGNATURE"
+    assert client.get(url, headers=headers).json()["state"] == "REAUTH_REQUIRED"
+    result = client.post("/v1/auth/verify", headers=headers, json=proof)
+    assert result.status_code == 200
+    assert client.get(url, headers=headers).json()["state"] == "TRUSTED"
+
+    # The APP-05 status path cannot substitute for DEV-12's completion.
+    assert desktop.status()["state"] == "REAUTH_REQUIRED"
+    assert not desktop.authorized()
+    assert desktop.logout()["state"] == "SIGNED_OUT"
+    assert client.get(url, headers=headers).status_code == 401
+
+
+@pytest.mark.parametrize("state", ["SUSPICIOUS", "REAUTH_REQUIRED", "LOCKED", "UNKNOWN"])
+def test_audit_api_refuses_restricted_sessions_but_allows_recoverable_status(signed_login, state):
+    client, factory, sid, proof = signed_login
+    login = client.post("/v1/auth/verify", json=proof)
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    with factory.begin() as db:
+        db.get(Session, sid).state = state
+    url = f"/v1/sessions/{sid}"
+    denied = client.get(f"{url}/audit-events", headers=headers)
+    assert denied.status_code == 401
+    assert denied.json()["error"]["code"] == "UNAUTHORIZED"
+    assert client.get(url, headers=headers).status_code == (401 if state == "UNKNOWN" else 200)
+    if state in {"SUSPICIOUS", "REAUTH_REQUIRED"}:
+        assert client.post(f"{url}/revoke", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("final_scan_success", [False, True])
+def test_reauth_issuance_budget_survives_reconnect_and_resets_only_on_success(
+    signed_login_with_device, final_scan_success
+):
+    client, factory, session_id, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200, login.text
+    snapshot = login.json()["session"]
+    token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    request = dict(
+        purpose="reauthentication", session_id=session_id,
+        user_id=snapshot["user_id"], device_id=device.device_id,
+    )
+
+    with factory.begin() as db:
+        db.get(Session, session_id).state = "SUSPICIOUS"
+
+    def issue():
+        result = client.post("/v1/auth/challenges", headers=headers, json=request)
+        assert result.status_code == 201, result.text
+        return AuthenticationChallenge(**result.json()["challenge"])
+
+    def proof(challenge, *, scan_success=True):
+        return asdict(device.respond_to_challenge(
+            challenge, FingerSlot.RIGHT_INDEX, scan_success=scan_success
+        ))
+
+    first = issue()
+    first_proof = proof(first)
+    second = issue()
+    second_proof = proof(second)
+    first_result = client.post("/v1/auth/verify", headers=headers, json=first_proof)
+    assert first_result.status_code == 409
+    with factory.begin() as db:
+        db.get(AuthChallenge, second.challenge_id).expires_at = datetime.now(timezone.utc)
+    late = client.post("/v1/auth/verify", headers=headers, json=second_proof)
+    assert late.status_code == 401
+    assert late.json()["error"]["code"] == "EXPIRED_CHALLENGE"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        requests = [
+            executor.submit(client.post, "/v1/auth/challenges", headers=headers, json=request)
+            for _ in range(2)
+        ]
+        results = sorted((pending.result() for pending in requests), key=lambda reply: reply.status_code)
+    assert [reply.status_code for reply in results] == [201, 429]
+    third = AuthenticationChallenge(**results[0].json()["challenge"])
+    enrollment = SimpleNamespace(
+        paired=True, enrolled=True, uncertain=False, device=device,
+        registration={"user_id": snapshot["user_id"]}, slot=FingerSlot.RIGHT_INDEX,
+    )
+    restarted = DesktopSession(enrollment, client)
+    restarted.session, restarted.token = snapshot, token
+    assert restarted.reauth_begin() == {"result": "limit_reached"}
+
+    limit = client.post("/v1/auth/challenges", headers=headers, json=request)
+    assert limit.status_code == 429
+    assert limit.json()["error"]["code"] == "REAUTH_ATTEMPT_LIMIT_REACHED"
+    final = client.post(
+        "/v1/auth/verify", headers=headers,
+        json=proof(third, scan_success=final_scan_success),
+    )
+    assert final.status_code == (200 if final_scan_success else 401), final.text
+
+    with factory.begin() as db:
+        session = db.get(Session, session_id)
+        assert session.state == ("TRUSTED" if final_scan_success else "REAUTH_REQUIRED")
+        issued_ids = db.scalars(select(AuthChallenge.challenge_id).where(
+            AuthChallenge.session_id == session_id,
+            AuthChallenge.purpose == "reauthentication",
+        )).all()
+        assert set(issued_ids) == {first.challenge_id, second.challenge_id, third.challenge_id}
+        if final_scan_success:
+            session.state = "SUSPICIOUS"
+
+    if final_scan_success:
+        issue()
+    else:
+        assert client.post("/v1/auth/challenges", headers=headers, json=request).status_code == 429
+
+
+@pytest.mark.parametrize(("offset_us", "status_code"), [(-1, 200), (0, 401), (1, 401)])
+def test_reauth_uses_server_clock_at_challenge_deadline(
+    signed_login_with_device, monkeypatch, offset_us, status_code
+):
+    client, factory, session_id, login_proof, device = signed_login_with_device
+    login = client.post("/v1/auth/verify", json=login_proof)
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    user_id = login.json()["session"]["user_id"]
+    with factory.begin() as db:
+        db.get(Session, session_id).state = "SUSPICIOUS"
+    issued = client.post("/v1/auth/challenges", headers=headers, json={
+        "session_id": session_id, "user_id": user_id,
+        "device_id": device.device_id, "purpose": "reauthentication",
+    })
+    assert issued.status_code == 201, issued.text
+    challenge = AuthenticationChallenge(**issued.json()["challenge"])
+    proof = asdict(device.respond_to_challenge(challenge, FingerSlot.RIGHT_INDEX, scan_success=True))
+    deadline = datetime.fromisoformat(challenge.expires_at.replace("Z", "+00:00"))
+
+    class ServerClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return deadline + timedelta(microseconds=offset_us)
+
+    monkeypatch.setattr(verification, "datetime", ServerClock)
+    result = client.post("/v1/auth/verify", headers=headers, json=proof)
+    assert result.status_code == status_code, result.text
+    with factory() as db:
+        session = db.get(Session, session_id)
+        if status_code == 401:
+            assert result.json()["error"]["code"] == "EXPIRED_CHALLENGE"
+            assert session.state == "REAUTH_REQUIRED"
+            assert session.last_reauth_at is None
+        else:
+            assert session.state == "TRUSTED"

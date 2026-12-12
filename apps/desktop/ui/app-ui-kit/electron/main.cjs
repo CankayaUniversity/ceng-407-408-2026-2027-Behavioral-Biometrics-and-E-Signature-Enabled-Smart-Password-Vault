@@ -1,12 +1,15 @@
 const path = require("node:path");
-const { app, BrowserWindow, ipcMain, safeStorage } = require("electron");
+const { performance } = require("node:perf_hooks");
+const { app, BrowserWindow, ipcMain, powerMonitor, safeStorage } = require("electron");
 const { LiveBehaviorBridge } = require("./live-behavior.cjs");
 const { VaultBridge, operations } = require("./vault.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
 const { EnrollmentBridge } = require("./enrollment.cjs");
+const { createAutofillHandler, startAutofill } = require("./autofill.cjs");
 const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
 
+const VAULT_IDLE_MS = 5 * 60 * 1000;
 const DEV_URL = "http://127.0.0.1:5173";
 const isDevelopment = !app.isPackaged && process.argv.includes("--dev");
 
@@ -37,15 +40,62 @@ function createWindow() {
 
   const contents = window.webContents;
   let authChangesPending = 0;
-  const vault = new VaultBridge(path.join(app.getPath("userData"), "vaults"), enrollment, code => {
-    if (contents.isDestroyed()) return;
-    contents.send("vault:invalidated", code);
-    if (code === "UNAUTHORIZED_SESSION") contents.send("auth:invalidated");
+  let reauthFlow = null;
+  let screenLocked = false;
+  let suspended = false;
+  let rendererUnavailable = false;
+  let lastActivity = performance.now();
+  const vault = new VaultBridge(
+    path.join(userData, "vaults"),
+    enrollment,
+    code => {
+      if (contents.isDestroyed()) return;
+      try {
+        contents.send("vault:invalidated", code);
+        if (code === "UNAUTHORIZED_SESSION") contents.send("auth:invalidated");
+      } catch {
+        if (!contents.isDestroyed()) contents.reload();
+      }
+    },
+    () => screenLocked || suspended || rendererUnavailable ||
+      performance.now() - lastActivity >= VAULT_IDLE_MS
+  );
+  const checkVaultPolicy = () => vault.enforceLocalPolicy();
+  let stopAutofill;
+  const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
+  if (process.platform === "darwin" && (defaultUserData || process.env.AEGIS_AUTOFILL_DIRECTORY)) {
+    const blocked = () => window.isDestroyed() || authChangesPending > 0;
+    void startAutofill(createAutofillHandler(vault, blocked))
+      .then(stop => {
+        if (window.isDestroyed()) stop();
+        else stopAutofill = stop;
+      })
+      .catch(() => console.warn("Browser autofill bridge unavailable"));
+  }
+  const idleTimer = setInterval(checkVaultPolicy, 1000);
+  contents.on("input-event", () => {
+    checkVaultPolicy();
+    lastActivity = performance.now();
+  });
+  const lockScreen = () => { screenLocked = true; checkVaultPolicy(); };
+  const unlockScreen = () => { screenLocked = false; checkVaultPolicy(); };
+  const suspend = () => { suspended = true; checkVaultPolicy(); };
+  const resume = () => { suspended = false; checkVaultPolicy(); };
+  powerMonitor.on("lock-screen", lockScreen);
+  powerMonitor.on("unlock-screen", unlockScreen);
+  powerMonitor.on("suspend", suspend);
+  powerMonitor.on("resume", resume);
+  window.on("unresponsive", () => { rendererUnavailable = true; checkVaultPolicy(); });
+  window.on("responsive", () => { rendererUnavailable = false; checkVaultPolicy(); });
+  contents.on("render-process-gone", () => {
+    rendererUnavailable = true;
+    checkVaultPolicy();
+    enrollment.stop();
   });
   for (const operation of operations) {
     ipcMain.handle(`vault:${operation}`, (event, data) => {
       if (!trusted(event)) throw new Error("Untrusted vault request");
-      if (authChangesPending && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
+      if ((authChangesPending || reauthFlow) && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
       return vault.call(operation, data);
     });
   }
@@ -70,7 +120,7 @@ function createWindow() {
         return { error: "VALIDATION_ERROR", retryable: false };
       }
       return enrollment.call(command, command === "register" ? {
-        displayName: data.displayName, deviceId: data.deviceId, fingerSlot: data.fingerSlot,
+        displayName: data.displayName, deviceId: data.deviceId, fingerSlot: data.fingerSlot, threeFinger: data.threeFinger,
       } : undefined);
     });
   }
@@ -112,6 +162,7 @@ function createWindow() {
         payload = { samples: data.samples };
       }
       if (!["login", "logout"].includes(command)) return live.call(command, payload);
+      reauthFlow = null;
       authChangesPending++;
       void vault.retire();
       return live.call(command, payload).finally(() => { authChangesPending--; });
@@ -125,6 +176,7 @@ function createWindow() {
         return { state: "FAILED", authenticated: false, reason: "INVALID_SCAN_REQUEST" };
       }
       if (command !== "status") {
+        reauthFlow = null;
         authChangesPending++;
         void vault.retire();
       }
@@ -134,28 +186,96 @@ function createWindow() {
       }).finally(() => { if (command !== "status") authChangesPending--; });
     });
   }
+  const reauthCommands = ["begin", "verify", "cancel", "finish"];
+  const validHandle = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+  for (const command of reauthCommands) {
+    ipcMain.handle(`reauth:${command}`, async (event, data) => {
+      if (!trusted(event)) throw new Error("Untrusted reauthentication request");
+      if (!validHandle(data?.flowId)) return { result: "failed" };
+      if (command === "begin") {
+        if (reauthFlow || authChangesPending) return { result: "unavailable" };
+        const flow = { id: data.flowId, phase: "requesting" };
+        reauthFlow = flow;
+        void vault.retire();
+        const reply = await live.call("auth-reauth_begin");
+        if (reauthFlow !== flow) return { result: "failed" };
+        if (!validHandle(reply.attemptId) || !Number.isSafeInteger(reply.expiresAt)) {
+          reauthFlow = null;
+          return { result: ["failed", "limit_reached"].includes(reply.result)
+            ? reply.result : "unavailable" };
+        }
+        flow.phase = "waiting";
+        flow.attemptId = reply.attemptId;
+        return { attemptId: flow.attemptId, expiresAt: reply.expiresAt, threeFinger: reply.threeFinger === true };
+      }
+      const flow = reauthFlow;
+      if (flow?.id !== data.flowId) return { result: "failed" };
+      if (command === "cancel") {
+        reauthFlow = null;
+        authChangesPending++;
+        void vault.retire();
+        try {
+          const reply = await live.call("auth-reauth_cancel");
+          if (reply.state === "SIGNED_OUT" && !contents.isDestroyed()) contents.send("auth:invalidated");
+        } finally {
+          authChangesPending--;
+        }
+        return { result: "cancelled" };
+      }
+      if (data.attemptId !== flow.attemptId || !validHandle(data.attemptId))
+        return { result: "failed" };
+      if (command === "finish") {
+        if (flow.phase !== "verified") return { result: "failed" };
+        reauthFlow = null;
+        return { result: "finished" };
+      }
+      if (flow.phase !== "waiting") return { result: "failed" };
+      flow.phase = "verifying";
+      const scans = Array.isArray(data.scans) && data.scans.length <= 3 &&
+        data.scans.every(slot => ["right_index", "right_middle", "right_ring"].includes(slot))
+        ? data.scans : [];
+      const reply = await live.call("auth-reauth_verify", { attemptId: flow.attemptId, scans });
+      if (reauthFlow !== flow) return { result: "failed" };
+      if (reply.result === "verified") flow.phase = "verified";
+      return { result: ["verified", "failed", "expired", "unavailable"].includes(reply.result)
+        ? reply.result : "unavailable" };
+    });
+  }
   live.onSessionLost = () => {
     void vault.retire();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   enrollment.onStopped = () => {
+    reauthFlow = null;
     void vault.retire();
     live.stop();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   window.on("closed", () => {
+    stopAutofill?.();
+    clearInterval(idleTimer);
+    powerMonitor.off("lock-screen", lockScreen);
+    powerMonitor.off("unlock-screen", unlockScreen);
+    powerMonitor.off("suspend", suspend);
+    powerMonitor.off("resume", resume);
     for (const operation of operations) ipcMain.removeHandler(`vault:${operation}`);
     live.stop();
     enrollment.stop();
     behavior.stop();
     for (const command of authCommands) ipcMain.removeHandler(`auth:${command}`);
+    for (const command of reauthCommands) ipcMain.removeHandler(`reauth:${command}`);
     for (const command of liveCommands) ipcMain.removeHandler(`live-behavior:${command}`);
     for (const command of ["play", "pause", "logout", "delete"]) ipcMain.removeHandler(`behavior:${command}`);
     for (const command of ["register", "complete", "cancel"]) ipcMain.removeHandler(`enrollment:${command}`);
   });
 
   window.setMenuBarVisibility(false);
-  window.webContents.on("did-start-loading", () => { live.stop(); enrollment.stop(); behavior.stop(); });
+  contents.on("did-start-loading", () => {
+    rendererUnavailable = false;
+    live.stop();
+    enrollment.stop();
+    behavior.stop();
+  });
 
   window.once("ready-to-show", () => {
     window.show();

@@ -5,13 +5,14 @@ import {
   AlertTitle,
 } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
-import { isRestricted } from "../auth/session-controller"
+import { canReauthenticate } from "../auth/session-controller"
 import type {
   AuthSnapshot,
   SessionController,
   SessionState,
 } from "../auth/session-controller"
 import { ReauthenticationAttempt } from "../auth/reauthentication"
+import { desktopReauthenticationAPI } from "../auth/reauthentication"
 import type {
   AttemptPhase,
   ReauthenticationAPI,
@@ -36,7 +37,7 @@ const securityMessages: Record<SessionState, [string, string]> = {
   ],
   LOCKED: [
     "Session locked",
-    "Credential access is blocked until session authorization is restored.",
+    "Credential access is blocked. Start a fresh sign-in.",
   ],
   REAUTH_REQUIRED: [
     "Reauthentication required",
@@ -72,8 +73,22 @@ const attemptMessages: Record<AttemptPhase, string> = {
   expired: "The challenge expired. Retry with a fresh challenge.",
   timeout: "The verification request timed out. Retry with a fresh challenge.",
   cancelled: "Verification cancelled.",
+  limit_reached: "Reauthentication attempts exhausted. Go to sign-in to continue.",
   unavailable:
     "Verification service unavailable. Retry when the connection returns.",
+}
+
+function SimulatedSequence({ submit }: { submit: (scans: string[]) => void }) {
+  const [scans, setScans] = useState<string[]>([])
+  return <fieldset>
+    <legend>Simulated right-hand scans ({scans.length}/3)</legend>
+    {["index", "middle", "ring"].map(finger =>
+      <Button key={finger} disabled={scans.length === 3}
+        onClick={() => setScans(previous => [...previous, "right_" + finger])}>
+        Scan {finger}
+      </Button>)}
+    <Button onClick={() => submit(scans)}>Verify simulated sequence</Button>
+  </fieldset>
 }
 
 export function SecurityAlert({
@@ -87,10 +102,11 @@ export function SecurityAlert({
   onLogin: () => void
   api?: ReauthenticationAPI
 }) {
+  const [hostAPI] = useState(() => api ?? desktopReauthenticationAPI(window.desktopReauth))
   const [attempt] = useState(
     () =>
       new ReauthenticationAttempt(
-        api,
+        hostAPI,
         () => session.reauthenticationContext(),
         session.confirmReauthentication
       )
@@ -109,7 +125,7 @@ export function SecurityAlert({
   }, [attempt, session])
 
   const [title, description] = securityMessages[auth.state]
-  const restricted = isRestricted(auth.state)
+  const recoverable = canReauthenticate(auth.state)
   const active = ["requesting", "waiting", "verifying"].includes(phase)
   return (
     <section aria-label="Session security" className="space-y-3">
@@ -125,31 +141,35 @@ export function SecurityAlert({
         </AlertTitle>
         <AlertDescription>{description}</AlertDescription>
       </Alert>
-      {restricted && !api && (
+      {recoverable && !hostAPI && (
         <p className="text-sm text-muted-foreground">
-          In-session verification is unavailable in this build. You can start a
-          fresh sign-in.
+          The desktop simulator bridge does not support in-session verification
+          yet. You can start a fresh sign-in.
         </p>
       )}
-      {api &&
-        (restricted || (auth.state === "TRUSTED" && phase === "confirmed")) && (
+      {hostAPI &&
+        (recoverable ||
+          (auth.state === "TRUSTED" && phase === "confirmed")) && (
           <p role="status">{attemptMessages[phase]}</p>
         )}
       <div className="flex flex-wrap gap-2">
-        {restricted && (
+        {recoverable && (
           <Button
-            disabled={!api || !auth.device_ready || auth.busy || active}
+            disabled={!hostAPI || !session.reauthenticationContext() || active || phase === "limit_reached"}
             onClick={() => void attempt.start()}
           >
             {phase === "ready" ? "Start verification" : "Retry verification"}
           </Button>
         )}
-        {restricted && phase === "waiting" && (
+        {recoverable && phase === "waiting" && attempt.threeFinger && (
+          <SimulatedSequence submit={scans => void attempt.verify(scans)} />
+        )}
+        {recoverable && phase === "waiting" && !attempt.threeFinger && (
           <Button onClick={() => void attempt.verify()}>
             Confirm simulated fingerprint
           </Button>
         )}
-        {restricted && active && (
+        {recoverable && active && (
           <Button variant="outline" onClick={attempt.cancel}>
             Cancel verification
           </Button>
