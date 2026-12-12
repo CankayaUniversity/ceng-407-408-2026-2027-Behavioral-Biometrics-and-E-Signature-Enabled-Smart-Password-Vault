@@ -5,6 +5,7 @@ const { LiveBehaviorBridge } = require("./live-behavior.cjs");
 const { VaultBridge, operations } = require("./vault.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
 const { EnrollmentBridge } = require("./enrollment.cjs");
+const { createAutofillHandler, startAutofill } = require("./autofill.cjs");
 const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
 
@@ -60,6 +61,17 @@ function createWindow() {
       performance.now() - lastActivity >= VAULT_IDLE_MS
   );
   const checkVaultPolicy = () => vault.enforceLocalPolicy();
+  let stopAutofill;
+  const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
+  if (process.platform === "darwin" && (defaultUserData || process.env.AEGIS_AUTOFILL_DIRECTORY)) {
+    const blocked = () => window.isDestroyed() || authChangesPending > 0;
+    void startAutofill(createAutofillHandler(vault, blocked))
+      .then(stop => {
+        if (window.isDestroyed()) stop();
+        else stopAutofill = stop;
+      })
+      .catch(() => console.warn("Browser autofill bridge unavailable"));
+  }
   const idleTimer = setInterval(checkVaultPolicy, 1000);
   contents.on("input-event", () => {
     checkVaultPolicy();
@@ -239,6 +251,7 @@ function createWindow() {
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
   window.on("closed", () => {
+    stopAutofill?.();
     clearInterval(idleTimer);
     powerMonitor.off("lock-screen", lockScreen);
     powerMonitor.off("unlock-screen", unlockScreen);

@@ -9,6 +9,8 @@ import assert from "node:assert/strict"
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repository = path.resolve(kit, "../../../..")
 const temporary = mkdtempSync(path.join(tmpdir(), "aegis-vault-ui-"))
+const autofillDirectory = process.env.AEGIS_TEST_AUTOFILL === "1"
+  ? mkdtempSync("/tmp/aegis-fill-smoke-") : null
 const python =
   process.env.AEGIS_PYTHON ||
   path.join(
@@ -26,9 +28,10 @@ const env = {
   AEGIS_PYTHON: python,
   DATABASE_URL: `sqlite:///${path.join(temporary, "backend.db")}`,
   AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
+  ...(autofillDirectory ? { AEGIS_AUTOFILL_DIRECTORY: autofillDirectory } : {}),
 }
 delete env.ELECTRON_RUN_AS_NODE
-let desktop, backend
+let desktop, backend, autofill
 try {
   execFileSync(python, ["-m", "services.backend.app.database.init_db"], {
     cwd: repository,
@@ -153,15 +156,22 @@ try {
   await form.getByLabel("Title", { exact: true }).fill("Test website")
   await form.getByLabel("Username", { exact: true }).fill("smoke-user")
   await form.getByLabel("Password", { exact: true }).fill(password)
+  if (process.env.AEGIS_TEST_AUTOFILL === "1") {
+    const { openAutofillFixture } = await import("./autofill.smoke.mjs")
+    autofill = await openAutofillFixture(repository, temporary, autofillDirectory)
+    await form.getByLabel("Website", { exact: true }).fill(autofill.origin)
+  }
   await button("Save entry").click()
   await vault.getByText("Test website", { exact: true }).waitFor()
   assert.equal(await vault.getByText(password, { exact: false }).count(), 0)
   const summaries = await page.evaluate(() => window.desktopVault.list())
   assert.equal(summaries.ok, true)
   assert.equal("password" in summaries.result[0], false)
+  if (autofill) await autofill.run("Test website", "smoke-user", password)
   await button("Reveal").click()
   await vault.getByText(password, { exact: false }).waitFor()
   await button("Lock vault").click()
+  if (autofill) await autofill.checkLocked()
   await button("Check vault status").waitFor()
   assert.equal(await vault.getByText(password, { exact: false }).count(), 0)
   await button("Check vault status").click()
@@ -322,6 +332,10 @@ with SessionLocal.begin() as db:
   await page
     .getByRole("heading", { name: "Suspicious activity", exact: true })
     .waitFor()
+  if (autofill) {
+    await autofill.checkLocked()
+    console.log("FILL-01 Chromium filled a matching form and refused a different origin, a locked vault and a restricted session.")
+  }
   assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
   const rejected = await page.evaluate(
     async (id) => window.desktopVault.get(id),
@@ -387,8 +401,10 @@ with SessionLocal.begin() as db:
     "APP-04 Electron vault create, unlock, CRUD, encrypted storage, lock and logout passed."
   )
 } finally {
+  await autofill?.close()
   await desktop?.close()
   backend?.kill()
+  if (autofillDirectory) rmSync(autofillDirectory, { recursive: true, force: true })
   for (const name of [
     "profile",
     "backend.db",
