@@ -300,3 +300,107 @@ def test_duplicate_elevated_window_leaves_session_trusted(risk_api):
             )
         )
         assert restriction is None
+
+
+def test_ai07_desktop_takeover_restricts_through_be11_and_be12(risk_api, tmp_path, monkeypatch):
+    from services.backend.app import behavioral_risk_service
+    from packages.behavioral_ai.realtime.suspicious_activity import EvidencePolicy
+    from packages.security.vault.lifecycle import AuthorizedVault, SessionNotAuthorized
+    from packages.security.vault.service import VaultService
+    from packages.security.vault.session_authority import BackendSessionAuthority
+    from packages.security.vault.storage import JsonVaultStorage
+
+    monkeypatch.setattr(behavioral_risk_service, "EVIDENCE_POLICY", EvidencePolicy())
+    client, factory = risk_api
+    client.base_url = "https://testserver"
+    url, headers, report = seed_session(factory)
+    status_url = url.removesuffix("/behavioral-risk-events")
+    session = client.get(status_url, headers=headers).json()
+    token = headers["Authorization"].removeprefix("Bearer ")
+    enrollment = SimpleNamespace(
+        paired=True, enrolled=True, uncertain=False, device=object(),
+        registration={"user_id": session["user_id"]}, slot=object(),
+    )
+    live = LiveBehaviorSession(enrollment, client, tmp_path / "profiles", risk_threshold=2.0)
+    live.authority.session, live.authority.token = session, token
+    for index in range(2):
+        live.handle("start", {"mode": "enroll", "consent": True})
+        assert live.handle("samples", {"samples": synthetic_window(index)})["status"] == "enrollment_recorded"
+    assert live.handle("finish")["status"] == "ready"
+    live.handle("start", {"mode": "verify", "consent": True})
+    for index in range(3):
+        result = live.handle("samples", {"samples": synthetic_window(index + 3, impostor=True)})
+        assert result["verification"]["reason"] == "behavior_mismatch"
+        state = client.get(status_url, headers=headers).json()["state"]
+        assert state == ("SUSPICIOUS" if index == 2 else "TRUSTED")
+
+    with factory() as db:
+        rows = db.scalars(select(BehavioralRiskEvent).order_by(BehavioralRiskEvent.sequence)).all()
+        assert [(row.sequence, row.risk_level) for row in rows] == [(1, "elevated"), (2, "elevated"), (3, "elevated")]
+        alert = db.scalar(select(SecurityEvent).where(SecurityEvent.event_type == "SESSION_MARKED_SUSPICIOUS"))
+        assert alert.session_id == session["session_id"]
+        assert alert.sanitized_metadata == {
+            "reason_code": "SUSTAINED_BEHAVIORAL_RISK", "sequence": 3, "valid_windows": 3,
+            "evidence_elapsed_ms": (rows[2].observed_at - rows[0].observed_at) // timedelta(milliseconds=1),
+        }
+
+    authority = BackendSessionAuthority(
+        client=client, session_id=session["session_id"],
+        user_id=session["user_id"], bearer_token=token,
+    )
+    vault_path = tmp_path / "vault.json"
+    vault = AuthorizedVault(VaultService(JsonVaultStorage(vault_path)), authority.permitted, vault_exists=False)
+    with pytest.raises(SessionNotAuthorized):
+        vault.create_vault("synthetic-test-master-password")
+    assert not vault_path.exists()
+    assert client.post(url, headers=headers, json=dict(
+        report, sequence=4, window_id=str(uuid4()),
+        observed_at=datetime.now(timezone.utc).isoformat(),
+    )).status_code == 202
+    assert client.get(status_url, headers=headers).json()["state"] == "SUSPICIOUS"
+
+
+def test_ai07_rejected_windows_and_other_sessions_do_not_contribute(risk_api, monkeypatch):
+    from services.backend.app import behavioral_risk_service
+    from packages.behavioral_ai.realtime.suspicious_activity import EvidencePolicy
+
+    monkeypatch.setattr(behavioral_risk_service, "EVIDENCE_POLICY", EvidencePolicy())
+    client, factory = risk_api
+    first_url, first_headers, first = seed_session(factory)
+    second_url, second_headers, second = seed_session(factory, user_id=first["claimed_user_id"])
+    first = dict(first, risk_level="elevated")
+    second = dict(second, risk_level="elevated", profile_id=first["profile_id"])
+    assert client.post(first_url, headers=first_headers, json=first).status_code == 202
+    assert client.post(first_url, headers=first_headers, json=first).status_code == 409
+    assert client.post(first_url, headers=first_headers, json=dict(first, sequence=2)).status_code == 409
+    assert client.post(first_url, headers=first_headers, json=dict(
+        first, sequence=2, window_id=str(uuid4()), observed_at="2000-01-01T00:00:00Z",
+    )).status_code == 422
+    for seq in (1, 2):
+        assert client.post(second_url, headers=second_headers, json=dict(
+            second, sequence=seq, window_id=str(uuid4()),
+        )).status_code == 202
+    assert client.get(second_url.removesuffix("/behavioral-risk-events"), headers=second_headers).json()["state"] == "TRUSTED"
+    assert client.get(first_url.removesuffix("/behavioral-risk-events"), headers=first_headers).json()["state"] == "TRUSTED"
+
+
+def test_live_reporting_still_requires_compatible_calibration_report(tmp_path, monkeypatch):
+    import json
+
+    from apps.desktop.services.enrollment_worker import FEATURE_VERSION, load_risk_threshold
+
+    monkeypatch.delenv("BEHAVIORAL_CALIBRATION_REPORT", raising=False)
+    assert load_risk_threshold() is None
+    path = tmp_path / "calibration.json"
+    monkeypatch.setenv("BEHAVIORAL_CALIBRATION_REPORT", str(path))
+    report = {
+        "report_version": 1,
+        "feature_version": FEATURE_VERSION,
+        "model": {"name": "standardized-rms-baseline-v1"},
+        "protocol": {"acceptance_rule": "distance <= threshold"},
+        "calibration": {"threshold": 2.0},
+    }
+    path.write_text(json.dumps(report | {"feature_version": "incompatible"}), encoding="utf-8")
+    assert load_risk_threshold() is None
+    path.write_text(json.dumps(report), encoding="utf-8")
+    assert load_risk_threshold() == 2.0

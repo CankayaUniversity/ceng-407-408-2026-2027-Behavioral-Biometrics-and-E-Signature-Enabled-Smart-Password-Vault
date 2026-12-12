@@ -33,6 +33,8 @@ const env = {
   ...(autofillDirectory ? { AEGIS_AUTOFILL_DIRECTORY: autofillDirectory } : {}),
 }
 delete env.ELECTRON_RUN_AS_NODE
+const requiredRiskWindows = env.AI07_POLICY_MODE === "multi-window"
+  ? Number(env.AI07_REQUIRED_WINDOWS || "3") : 1
 let desktop, backend, autofill
 try {
   const riskFixture = JSON.parse(
@@ -306,10 +308,14 @@ try {
       .capture_active,
     true
   )
-  await page.evaluate(
-    (samples) => window.liveBehavior.samples(samples),
-    elevatedWindow
-  )
+  for (let index = 0; index < requiredRiskWindows; index++) {
+    await page.evaluate(
+      (samples) => window.liveBehavior.samples(samples),
+      elevatedWindow
+    )
+    if (index + 1 < requiredRiskWindows)
+      assert.equal(sessionSnapshot(recoverySession)[0], "TRUSTED")
+  }
   assert.equal(sessionSnapshot(recoverySession)[0], "SUSPICIOUS")
   await page
     .getByRole("heading", { name: "Suspicious activity", exact: true })
@@ -454,14 +460,17 @@ try {
         "with SessionLocal.begin() as db:",
         "    active = db.get(Session, sys.argv[1])",
         "    assert active is not None and active.state == 'TRUSTED'",
-        "    report = BehavioralRiskEventRequest(",
-        "        schema_version=1, claimed_user_id=active.user_id, window_id=uuid4(),",
-        "        profile_id=uuid4(), sequence=1, observed_at=datetime.now(timezone.utc).isoformat(),",
-        "        source='scoped-input', quality='scored', risk_level='elevated',",
-        "    )",
-        "    assert ingest_behavioral_risk(db, active, report) is RiskIngestResult.ACCEPTED",
+        "    profile_id = uuid4()",
+        "    for sequence in range(1, int(sys.argv[2]) + 1):",
+        "        report = BehavioralRiskEventRequest(",
+        "            schema_version=1, claimed_user_id=active.user_id, window_id=uuid4(),",
+        "            profile_id=profile_id, sequence=sequence, observed_at=datetime.now(timezone.utc).isoformat(),",
+        "            source='scoped-input', quality='scored', risk_level='elevated',",
+        "        )",
+        "        assert ingest_behavioral_risk(db, active, report) is RiskIngestResult.ACCEPTED",
       ].join("\n"),
       riskSessionId,
+      String(requiredRiskWindows),
     ],
     { cwd: repository, env }
   )

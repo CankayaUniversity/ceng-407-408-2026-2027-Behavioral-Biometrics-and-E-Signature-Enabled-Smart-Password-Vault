@@ -59,9 +59,13 @@ changing existing session rows.
 
 ## BE-12 session policy
 
-An accepted fresh, scored, elevated scoped-input report restricts a trusted
-session and retires any outstanding reauthentication attempt. Playback and
-low or unscored reports leave authorization unchanged. The session bearer and
+By default, an accepted fresh, scored, elevated scoped-input report restricts a
+trusted session. With the backend's development-only AI-07 policy enabled,
+accepted reports stay unchanged and a sustained sequence is required for that
+transition. A fresh scored elevated scoped-input report still retires any
+outstanding reauthentication attempt in both modes. Playback and low or unscored
+reports leave authorization unchanged. See [AI-07 policy and configuration](../docs/AI-07_SUSPICIOUS_ACTIVITY.md).
+The session bearer and
 the original login device are required to issue a reauthentication challenge.
 Starting from SUSPICIOUS or retrying from REAUTH_REQUIRED sets REAUTH_REQUIRED.
 Only one challenge is current. Each retry replaces it with a fresh challenge
