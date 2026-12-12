@@ -1,0 +1,41 @@
+name: VaultProbe
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    PRODUCT_BUNDLE_IDENTIFIER: edu.cankaya.vaultprobe
+targets:
+  VaultProbe:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - target: VaultProvider
+        embed: true
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSFaceIDUsageDescription: Test biometric authentication for the vault.
+        NSLocalNetworkUsageDescription: Check the team's local vault server.
+  VaultProvider:
+    type: app-extension
+    platform: iOS
+    sources: [Provider]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: edu.cankaya.vaultprobe.provider
+        APPLICATION_EXTENSION_API_ONLY: YES
+    entitlements:
+      path: Provider/Provider.entitlements
+      properties:
+        com.apple.developer.authentication-services.autofill-credential-provider: true
+    info:
+      path: Provider/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.authentication-services-credential-provider-ui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Provider

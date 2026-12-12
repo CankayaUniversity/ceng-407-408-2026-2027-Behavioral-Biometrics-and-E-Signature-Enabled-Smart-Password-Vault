@@ -1,0 +1,14 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+android {
+    namespace 'edu.cankaya.vault'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'edu.cankaya.vault'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+}
