@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aegis · Link phone</title>
+<style>
+body{margin:auto;padding:2rem 1.5rem;max-width:32rem;background:#091526;color:#f3f7ff;font:1rem/1.55 system-ui}
+h1{margin:0;font-size:2rem}h2{font-size:1rem;color:#87e3cd}p{color:#c3d0e5}
+code,input,button{display:block;box-sizing:border-box;width:100%;padding:.8rem;border-radius:.6rem;border:1px solid #37516b;background:#11253a;color:inherit;overflow-wrap:anywhere}
+button{margin-top:1rem;font:inherit;font-weight:600;background:#87e3cd;color:#091526}button:disabled{opacity:.5}
+code{user-select:all}input{font-size:1rem;margin-top:.5rem}output{display:block;margin-top:1rem}
+</style>
+<main>
+<h1>Link this phone</h1>
+<p>Use a private device. This browser stores a sign-in key for this site. Clearing site data removes it.</p>
+<h2>1 · Send the public key to your desktop</h2>
+<code id="key">Preparing key…</code>
+<button id="copy" disabled>Copy public key</button>
+<h2>2 · Compare the device ID</h2>
+<p>In Aegis on desktop, press Ctrl or ⌘ + Shift + D. Read the copied key and approve only if the full ID matches.</p>
+<code id="fingerprint">Waiting…</code>
+<h2>3 · Verify access</h2>
+<label>Account ID from desktop<input id="account" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<button id="verify" disabled>Sign in and check registration</button>
+<output id="status" role="status"></output>
+</main>
+<script type="module" src="./phone.js"></script>
+</html>
