@@ -1,20 +1,21 @@
 /** UI adapter for the trusted host. IDs are opaque attempt handles. */
 type BeginReply =
-  | { attemptId: string; expiresAt: number }
+  | { attemptId: string; expiresAt: number; threeFinger?: boolean }
   | { result: "failed" | "unavailable" | "limit_reached" }
 
 export interface ReauthenticationAPI {
   begin(signal: AbortSignal): Promise<BeginReply>
   verify(
     attemptId: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    scans?: string[]
   ): Promise<"verified" | "failed" | "expired" | "unavailable">
   finish?(attemptId: string, signal: AbortSignal): Promise<boolean>
 }
 
 interface DesktopReauthentication {
   begin(flowId: string): Promise<BeginReply>
-  verify(flowId: string, attemptId: string): Promise<{
+  verify(flowId: string, attemptId: string, scans?: string[]): Promise<{
     result: "verified" | "failed" | "expired" | "unavailable"
   }>
   cancel(flowId: string): Promise<unknown>
@@ -36,15 +37,19 @@ export function desktopReauthenticationAPI(
     begin(signal) {
       const flow = crypto.randomUUID().replaceAll("-", "")
       flows.set(signal, flow)
-      signal.addEventListener("abort", () => {
-        void host.cancel(flow).catch(() => {})
-      }, { once: true })
+      signal.addEventListener(
+        "abort",
+        () => {
+          void host.cancel(flow).catch(() => {})
+        },
+        { once: true }
+      )
       return host.begin(flow)
     },
-    async verify(attemptId, signal) {
+    async verify(attemptId, signal, scans) {
       const flow = flows.get(signal)
       if (!flow || signal.aborted) return "failed"
-      return (await host.verify(flow, attemptId)).result
+      return (await host.verify(flow, attemptId, scans)).result
     },
     async finish(attemptId, signal) {
       const flow = flows.get(signal)
@@ -72,19 +77,25 @@ const REQUEST_TIMEOUT_MS = 15_000
 export class ReauthenticationAttempt {
   private phase: AttemptPhase = "ready"
   private active: AbortController | undefined
-  private challenge: { attemptId: string; expiresAt: number } | undefined
+  private challenge: { attemptId: string; expiresAt: number; threeFinger?: boolean } | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private deadline = 0
   private confirming: AbortController | undefined
   private listeners = new Set<() => void>()
   private api: ReauthenticationAPI | undefined
   private context: () => string | null
-  private confirm: (current: () => boolean) => Promise<boolean>
+  private confirm: (
+    current: () => boolean,
+    finish?: () => Promise<boolean>
+  ) => Promise<boolean>
 
   constructor(
     api: ReauthenticationAPI | undefined,
     context: () => string | null,
-    confirm: (current: () => boolean) => Promise<boolean>
+    confirm: (
+      current: () => boolean,
+      finish?: () => Promise<boolean>
+    ) => Promise<boolean>
   ) {
     this.api = api
     this.context = context
@@ -161,7 +172,9 @@ export class ReauthenticationAttempt {
     }
   }
 
-  async verify() {
+  get threeFinger() { return this.challenge?.threeFinger === true }
+
+  async verify(scans?: string[]) {
     const attempt = this.active
     const challenge = this.challenge
     const context = this.context()
@@ -183,7 +196,7 @@ export class ReauthenticationAttempt {
     this.arm(limit, end())
     this.publish("verifying")
     try {
-      const result = await this.api.verify(challenge.attemptId, attempt.signal)
+      const result = await this.api.verify(challenge.attemptId, attempt.signal, scans)
       if (this.active !== attempt) return
       if (Date.now() >= limit) return this.finish(end())
       if (!current()) return this.finish("cancelled")
@@ -193,13 +206,14 @@ export class ReauthenticationAttempt {
         )
       }
       this.confirming = attempt
-      const confirmed = await this.confirm(current)
-      const finished = confirmed && (
-        !this.api.finish || await this.api.finish(challenge.attemptId, attempt.signal)
+      const finish = this.api.finish
+      const confirmed = await this.confirm(
+        current,
+        finish ? () => finish(challenge.attemptId, attempt.signal) : undefined
       )
       if (this.active === attempt) {
         this.finish(
-          finished ? "confirmed" : Date.now() >= limit ? end() : "failed"
+          confirmed ? "confirmed" : Date.now() >= limit ? end() : "failed"
         )
       }
     } catch {
