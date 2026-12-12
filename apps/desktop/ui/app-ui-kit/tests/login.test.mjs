@@ -219,6 +219,11 @@ test("sandboxed preload exposes the minimal auth API and unsubscribes notificati
   await surfaces.desktopReauth.verify("opaque-flow", "opaque-attempt")
   assert.equal(calls[1][0], "reauth:verify")
   assert.deepEqual(Object.keys(calls[1][1]).sort(), ["attemptId", "flowId"])
+  const scans = ["right_index", "right_middle", "right_ring"]
+  await surfaces.desktopReauth.verify("opaque-flow", "opaque-attempt", scans)
+  assert.equal(calls[2][0], "reauth:verify")
+  assert.deepEqual(Object.keys(calls[2][1]).sort(), ["attemptId", "flowId", "scans"])
+  assert.deepEqual(calls[2][1].scans, scans)
   let invalidated = 0
   const unsubscribe = surfaces.desktopAuth.onInvalidated(() => {
     invalidated++

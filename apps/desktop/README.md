@@ -325,3 +325,18 @@ Run `npm run test:vault` in the UI kit for native checks. Run
 `npm run test:vault:desktop` after the web build for real Electron and backend
 coverage. The latter uses synthetic credentials, a temporary database and
 app directory, with port 8000 free and `AEGIS_PYTHON` set if needed.
+
+### Optional simulated three-finger recovery (DEV-11)
+
+During initial device enrollment, select **Use simulated three-finger recovery**.
+The simulator enrolls the right index, middle and ring slots for recovery in
+that order. The selected login slot still handles ordinary sign-in. This mode
+is stored with the paired device identity. Existing single-slot identities
+continue using their original policy. Changing the mode requires enrolling
+a new device identity.
+
+After starting recovery, choose three simulated slots and submit them before
+the backend challenge expires. Each submission consumes the local attempt.
+A partial, repeated or out-of-order sequence produces a signed failed outcome.
+Cancel, expiry and retry discard pending input. Retry starts a fresh challenge.
+The desktop simulates selections and does not capture physical fingerprints.

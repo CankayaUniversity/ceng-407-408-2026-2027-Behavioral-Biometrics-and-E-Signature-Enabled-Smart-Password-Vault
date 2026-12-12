@@ -108,7 +108,7 @@ function createWindow() {
         return { error: "VALIDATION_ERROR", retryable: false };
       }
       return enrollment.call(command, command === "register" ? {
-        displayName: data.displayName, deviceId: data.deviceId, fingerSlot: data.fingerSlot,
+        displayName: data.displayName, deviceId: data.deviceId, fingerSlot: data.fingerSlot, threeFinger: data.threeFinger,
       } : undefined);
     });
   }
@@ -193,7 +193,7 @@ function createWindow() {
         }
         flow.phase = "waiting";
         flow.attemptId = reply.attemptId;
-        return { attemptId: flow.attemptId, expiresAt: reply.expiresAt };
+        return { attemptId: flow.attemptId, expiresAt: reply.expiresAt, threeFinger: reply.threeFinger === true };
       }
       const flow = reauthFlow;
       if (flow?.id !== data.flowId) return { result: "failed" };
@@ -218,7 +218,10 @@ function createWindow() {
       }
       if (flow.phase !== "waiting") return { result: "failed" };
       flow.phase = "verifying";
-      const reply = await live.call("auth-reauth_verify", { attemptId: flow.attemptId });
+      const scans = Array.isArray(data.scans) && data.scans.length <= 3 &&
+        data.scans.every(slot => ["right_index", "right_middle", "right_ring"].includes(slot))
+        ? data.scans : [];
+      const reply = await live.call("auth-reauth_verify", { attemptId: flow.attemptId, scans });
       if (reauthFlow !== flow) return { result: "failed" };
       if (reply.result === "verified") flow.phase = "verified";
       return { result: ["verified", "failed", "expired", "unavailable"].includes(reply.result)
