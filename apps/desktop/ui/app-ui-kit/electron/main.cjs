@@ -60,6 +60,18 @@ function createWindow() {
     () => screenLocked || suspended || rendererUnavailable ||
       performance.now() - lastActivity >= VAULT_IDLE_MS
   );
+  let managingDevices = false;
+  contents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !input.shift || !(input.meta || input.control) ||
+        input.code !== "KeyD" || input.isAutoRepeat) return;
+    event.preventDefault();
+    const blocked = () => window.isDestroyed() || screenLocked || suspended ||
+      rendererUnavailable || authChangesPending > 0 || !!reauthFlow;
+    if (managingDevices || blocked()) return;
+    managingDevices = true;
+    void require("./devices.cjs").manageDevices(window, enrollment, blocked, require("electron"))
+      .finally(() => { managingDevices = false; });
+  });
   const checkVaultPolicy = () => vault.enforceLocalPolicy();
   let stopAutofill;
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);

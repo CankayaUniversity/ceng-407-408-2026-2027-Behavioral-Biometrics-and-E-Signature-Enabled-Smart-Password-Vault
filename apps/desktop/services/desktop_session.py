@@ -67,6 +67,33 @@ class DesktopSession:
                 "authenticated": self.state == "TRUSTED", "device_ready": self.device_ready,
                 "expires_at": self.expires_at, "mode": "simulator"}
 
+    def linked_devices(self, data):
+        if not self.authorized():
+            return {"ok": False}
+        sid = self.session["session_id"]
+        url = f"/v1/sessions/{sid}/devices"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        try:
+            if data["action"] == "list":
+                response = self.client.get(url, headers=headers)
+            elif data.get("session") != sid:
+                return {"ok": False}
+            elif data["action"] == "approve":
+                response = self.client.post(
+                    url, headers=headers, json={"public_key": data["public_key"]}
+                )
+            elif data["action"] == "revoke":
+                from uuid import UUID
+                device = UUID(data["device_id"])
+                response = self.client.post(f"{url}/{device}/revoke", headers=headers)
+            else:
+                return {"ok": False}
+            if response.status_code in (200, 201):
+                return {"ok": True, "session": sid, "data": response.json()}
+        except (KeyError, ValueError, httpx.RequestError):
+            pass
+        return {"ok": False}
+
     def logout(self):
         session, token = self.session, self.token
         self.clear("SIGNED_OUT", "SIGNED_OUT")

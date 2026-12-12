@@ -427,6 +427,8 @@ def main():
                         result = worker.restore_device_identity(request.get("data"))
                     elif command == "sign_login_challenge":
                         result = worker.sign_login_request(request.get("data", {}))
+                    elif command == "linked_devices":
+                        result = authority.linked_devices(request.get("data", {}))
                     elif command == "vault_binding":
                         # Private native host request. Never forwarded to renderer IPC.
                         result = {}
