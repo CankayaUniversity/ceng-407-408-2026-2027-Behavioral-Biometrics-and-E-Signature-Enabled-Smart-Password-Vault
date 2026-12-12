@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+body { width: 292px; margin: 0; padding: 16px; }
+h1 { font-size: 18px; margin: 0; }
+p { overflow-wrap: anywhere; margin: 10px 0; }
+ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+button { width: 100%; text-align: left; padding: 8px 10px; overflow-wrap: anywhere; }
