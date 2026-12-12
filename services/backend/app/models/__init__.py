@@ -6,3 +6,5 @@ from .auth_challenge import AuthChallenge
 from .security_event import SecurityEvent
 from .pairing_code import PairingCode
 from .behavioral_risk_event import BehavioralRiskEvent
+
+from .vault_snapshot import VaultSnapshot

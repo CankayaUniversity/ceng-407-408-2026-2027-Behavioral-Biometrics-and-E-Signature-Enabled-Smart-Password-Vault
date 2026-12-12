@@ -41,6 +41,7 @@ def test_tables_created(engine):
         "security_events",
         "pairing_codes",
         "behavioral_risk_events",
+        "vault_snapshots",
     }
 
 
