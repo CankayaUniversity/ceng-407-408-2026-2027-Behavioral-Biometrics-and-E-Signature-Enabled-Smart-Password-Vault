@@ -43,6 +43,29 @@ AEGIS_LOCAL_BACKEND_PORT=18047 npm run test:vault:desktop
 AEGIS_LOCAL_BACKEND_PORT=18047 npm run test:login:desktop
 ```
 
+### DEV-13 retry and timeout policy
+
+The backend permits three issued reauthentication challenges per restriction
+episode. An issued challenge uses a slot even if the user cancels, replaces it,
+lets it expire, or submits a failed scan. Previously issued challenges are
+recorded in the database, so restarting the UI does not reset the budget. A
+successful signed proof resets the budget for a later restriction. A fresh
+sign-in goes through the existing authentication flow and creates a new session.
+
+A fourth issuance returns HTTP 429 with `REAUTH_ATTEMPT_LIMIT_REACHED`. The
+last issued challenge can still be completed before its deadline. Once the
+budget is exhausted and there is no usable challenge, the restricted session
+remains ineligible for vault access. The desktop prompts for a fresh sign-in
+and the vault still requires the master password.
+
+The server's UTC clock determines the challenge deadline, which is at most 60
+seconds after issuance and cannot exceed the session deadline. A proof at the
+deadline is expired. The 15-second desktop request timeout bounds how long the
+UI waits for a response. Retry invalidates the previous handle and challenge
+while preserving session, user, device and purpose binding.
+
+### APP-05 final verification
+
 The Python tests cover rejection of another device's key, replaced proofs, newer risk, failed scans, revocation and expiry using the backend. Fixture tests cover logout during pending verification, unavailability and delayed renderer replies. These races are tested at their individual boundaries. The Electron smoke exercises successful recovery, cancellation before proof submission and backend rejection of an expired challenge. Remote restriction is detected at a live check or poll, plus backend response time.
 
 From the repository root the macOS verification command was:

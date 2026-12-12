@@ -9,13 +9,16 @@ from packages.device_protocol.protocol.challenge import AuthenticationChallenge
 
 from ..database.connection import SessionLocal
 from ..models import AuthChallenge, Device
-from ..session_service import begin_reauthentication_attempt, create_pending_session
+from ..session_service import (
+    ReauthenticationStart,
+    begin_reauthentication_attempt,
+    create_pending_session,
+)
 from ..schemas.auth import (
     AuthChallengeCreateRequest,
     AuthChallengeCreateResponse,
     AuthChallengeResponse,
 )
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 
@@ -76,12 +79,16 @@ def create_challenge(request: AuthChallengeCreateRequest, credentials: BearerCre
                         403, "FORBIDDEN", "Device does not match this session."
                     )
 
-                if not begin_reauthentication_attempt(
-                    db,
-                    session_id=session.session_id,
-                    owner_id=session.user_id,
-                    now=datetime.now(timezone.utc),
-                ):
+                decision = begin_reauthentication_attempt(
+                    db, session_id=session.session_id, owner_id=session.user_id
+                )
+                if decision is ReauthenticationStart.LIMIT_REACHED:
+                    return error_response(
+                        429,
+                        "REAUTH_ATTEMPT_LIMIT_REACHED",
+                        "Reauthentication attempts exhausted. Start a fresh sign-in.",
+                    )
+                if decision is ReauthenticationStart.INELIGIBLE:
                     return error_response(
                         409,
                         "SESSION_STATE_CONFLICT",
