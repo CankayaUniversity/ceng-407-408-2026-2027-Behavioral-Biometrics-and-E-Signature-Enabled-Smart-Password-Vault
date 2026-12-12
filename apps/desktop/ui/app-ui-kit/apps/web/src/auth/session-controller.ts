@@ -166,15 +166,21 @@ export class SessionController {
   }
   refresh = () => this.checkStatus()
 
-  confirmReauthentication = async (current: () => boolean) => {
+  confirmReauthentication = async (
+    current: () => boolean,
+    finish?: () => Promise<boolean>
+  ) => {
     while (this.polling && current())
-      await new Promise(resolve => setTimeout(resolve, 25))
+      await new Promise((resolve) => setTimeout(resolve, 25))
     return this.reauthenticationContext() && current()
-      ? this.checkStatus(current)
+      ? this.checkStatus(current, finish)
       : false
   }
 
-  private async checkStatus(current?: () => boolean): Promise<boolean> {
+  private async checkStatus(
+    current?: () => boolean,
+    finish?: () => Promise<boolean>
+  ): Promise<boolean> {
     this.expireLocally()
     if (!this.api || this.polling || this.state.busy) return false
     const generation = this.generation
@@ -187,6 +193,10 @@ export class SessionController {
       const reply = parse(result)
       if (reply.state === "TRUSTED" && this.recoveryRequired) {
         if (!current) return false
+        if (!hasExpired(reply) && finish) {
+          if (!(await finish()) || generation !== this.generation || !current())
+            return false
+        }
         if (!hasExpired(reply)) this.recoveryRequired = false
       }
       this.accept(reply)

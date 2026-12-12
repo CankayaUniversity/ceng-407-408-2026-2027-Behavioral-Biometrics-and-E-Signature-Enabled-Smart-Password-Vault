@@ -830,6 +830,15 @@ def test_desktop_observes_be12_restriction_until_trusted_attempt_handoff(signed_
     })
     assert wrong_device.status_code == 401
     assert wrong_device.json()["error"]["code"] == "DEVICE_MISMATCH"
+    other_signer = MockFingerprintDevice(device.device_id)
+    other_signer.enroll(user_id)
+    other_signer.enroll_finger(user_id, FingerSlot.RIGHT_INDEX)
+    wrong_key = client.post("/v1/auth/verify", headers=headers, json=asdict(
+        other_signer.respond_to_challenge(challenge, FingerSlot.RIGHT_INDEX, scan_success=True)
+    ))
+    assert wrong_key.status_code == 401
+    assert wrong_key.json()["error"]["code"] == "INVALID_SIGNATURE"
+    assert client.get(url, headers=headers).json()["state"] == "REAUTH_REQUIRED"
     result = client.post("/v1/auth/verify", headers=headers, json=proof)
     assert result.status_code == 200
     assert client.get(url, headers=headers).json()["state"] == "TRUSTED"

@@ -117,6 +117,31 @@ def test_device_reauthentication_keeps_session_and_rejects_replaced_attempt(live
         assert db.get(Session, session_id).state == "REVOKED"
 
 
+def test_device_reauthentication_fails_closed_when_verification_transport_is_unavailable(live, monkeypatch):
+    instance, factory = live
+    sign_in(instance)
+    authority = instance.authority
+    session_id = authority.session["session_id"]
+    with factory.begin() as db:
+        db.get(Session, session_id).state = "SUSPICIOUS"
+
+    challenge = authority.reauth_begin()
+    original_post = authority.client.post
+
+    def post(path, **kwargs):
+        if path == "/v1/auth/verify":
+            raise httpx.ConnectError("synthetic transport outage")
+        return original_post(path, **kwargs)
+
+    monkeypatch.setattr(authority.client, "post", post)
+    assert authority.reauth_verify(challenge["attemptId"]) == {"result": "unavailable"}
+    assert authority.token is None
+    assert not authority.authorized()
+    assert authority.status()["state"] == "SIGNED_OUT"
+    with factory() as db:
+        assert db.get(Session, session_id).state == "REVOKED"
+
+
 def test_logout_revokes_backend_and_profile_reload_delete(live):
     instance, factory = live
     sign_in(instance)
