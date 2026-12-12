@@ -195,3 +195,46 @@ test("security alerts and a late credential reply in the rendered workspace", as
     await browser.close()
   }
 })
+
+test("simulated three-finger input resets on cancel and submits in click order", async () => {
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL })
+  try {
+    const page = await browser.newPage()
+    await page.route("https://aegis.test/**", route => {
+      const name = new URL(route.request().url()).pathname
+      return route.fulfill({ path: path.join(dist, name === "/" ? "index.html" : name) })
+    })
+    await page.addInitScript(() => {
+      window.desktopAuth = {
+        status: async () => ({
+          schema_version: 1, state: "REAUTH_REQUIRED", authenticated: false, reason: "REAUTH_REQUIRED",
+          mode: "simulator", device_ready: true, expires_at: new Date(Date.now() + 60000).toISOString(),
+        }),
+        onInvalidated: () => () => {},
+      }
+      window.desktopReauth = {
+        begin: async () => ({ attemptId: crypto.randomUUID(), expiresAt: Date.now() + 60000, threeFinger: true }),
+        cancel: async () => {},
+        verify: async (_flow, _attempt, scans) => {
+          window.submittedScans = scans
+          return { result: "failed" }
+        },
+      }
+    })
+    await page.goto("https://aegis.test/")
+    const button = name => page.getByRole("button", { name, exact: true })
+    await button("Security Status").click()
+    await button("Start verification").click()
+    await button("Scan ring").click()
+    await button("Cancel verification").click()
+    await button("Retry verification").click()
+    await page.getByText("Simulated right-hand scans (0/3)").waitFor()
+    for (const slot of ["index", "middle", "ring"]) await button("Scan " + slot).click()
+    await button("Verify simulated sequence").click()
+    await page.waitForFunction(() => Array.isArray(window.submittedScans))
+    assert.deepEqual(await page.evaluate(() => window.submittedScans),
+      ["right_index", "right_middle", "right_ring"])
+  } finally {
+    await browser.close()
+  }
+})

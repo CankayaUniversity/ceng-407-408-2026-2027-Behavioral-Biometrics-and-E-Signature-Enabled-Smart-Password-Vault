@@ -77,6 +77,19 @@ const attemptMessages: Record<AttemptPhase, string> = {
     "Verification service unavailable. Retry when the connection returns.",
 }
 
+function SimulatedSequence({ submit }: { submit: (scans: string[]) => void }) {
+  const [scans, setScans] = useState<string[]>([])
+  return <fieldset>
+    <legend>Simulated right-hand scans ({scans.length}/3)</legend>
+    {["index", "middle", "ring"].map(finger =>
+      <Button key={finger} disabled={scans.length === 3}
+        onClick={() => setScans(previous => [...previous, "right_" + finger])}>
+        Scan {finger}
+      </Button>)}
+    <Button onClick={() => submit(scans)}>Verify simulated sequence</Button>
+  </fieldset>
+}
+
 export function SecurityAlert({
   auth,
   session,
@@ -147,7 +160,10 @@ export function SecurityAlert({
             {phase === "ready" ? "Start verification" : "Retry verification"}
           </Button>
         )}
-        {recoverable && phase === "waiting" && (
+        {recoverable && phase === "waiting" && attempt.threeFinger && (
+          <SimulatedSequence submit={scans => void attempt.verify(scans)} />
+        )}
+        {recoverable && phase === "waiting" && !attempt.threeFinger && (
           <Button onClick={() => void attempt.verify()}>
             Confirm simulated fingerprint
           </Button>
