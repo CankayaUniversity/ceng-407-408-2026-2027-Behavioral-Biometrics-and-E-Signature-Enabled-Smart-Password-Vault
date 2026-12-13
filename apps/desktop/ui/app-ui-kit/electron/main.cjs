@@ -41,6 +41,7 @@ function createWindow() {
   const contents = window.webContents;
   let authChangesPending = 0;
   let reauthFlow = null;
+  const vaultAuthorizationPending = () => authChangesPending > 0 || reauthFlow !== null;
   let screenLocked = false;
   let suspended = false;
   let rendererUnavailable = false;
@@ -92,7 +93,7 @@ function createWindow() {
   let stopAutofill;
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
   if (process.platform === "darwin" && (defaultUserData || process.env.AEGIS_AUTOFILL_DIRECTORY)) {
-    const blocked = () => window.isDestroyed() || authChangesPending > 0;
+    const blocked = () => window.isDestroyed() || vaultAuthorizationPending();
     void startAutofill(createAutofillHandler(vault, blocked))
       .then(stop => {
         if (window.isDestroyed()) stop();
@@ -123,7 +124,7 @@ function createWindow() {
   for (const operation of operations) {
     ipcMain.handle(`vault:${operation}`, (event, data) => {
       if (!trusted(event)) throw new Error("Untrusted vault request");
-      if ((authChangesPending || reauthFlow) && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
+      if (vaultAuthorizationPending() && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
       return vault.call(operation, data);
     });
   }
