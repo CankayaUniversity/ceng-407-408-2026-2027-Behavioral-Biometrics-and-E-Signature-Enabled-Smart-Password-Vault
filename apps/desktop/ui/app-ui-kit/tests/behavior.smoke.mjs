@@ -6,7 +6,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const temporary = mkdtempSync(path.join(tmpdir(), "aegis-behavior-ui-"))
+const temporary = mkdtempSync(path.join(tmpdir(), "heisenberg-behavior-ui-"))
 const entry = path.join(temporary, "launch.cjs")
 writeFileSync(entry, `const {app}=require("electron");\napp.setPath("userData", ${JSON.stringify(path.join(temporary, "profile"))});\nrequire(${JSON.stringify(path.join(kit, "electron/main.cjs"))});\n`)
 const env = { ...process.env }

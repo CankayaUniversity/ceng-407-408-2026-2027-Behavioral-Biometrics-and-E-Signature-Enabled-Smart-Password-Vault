@@ -42,7 +42,7 @@ const messages: Record<string, string> = {
   OUTCOME_UNKNOWN:
     "The result could not be confirmed. A server record may already exist. Automatic retry is disabled to avoid duplicate records; review the backend before starting again.",
   BRIDGE_UNAVAILABLE:
-    "The Python bridge stopped or could not start. Check Python dependencies and AEGIS_PYTHON. A server request may already have completed.",
+    "The Python bridge stopped or could not start. Check Python dependencies and HEISENBERG_PYTHON. A server request may already have completed.",
   ALREADY_STARTED:
     "An enrollment attempt already exists. Cancel it before starting another.",
 }

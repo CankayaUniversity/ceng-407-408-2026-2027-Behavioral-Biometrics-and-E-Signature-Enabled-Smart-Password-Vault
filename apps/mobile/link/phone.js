@@ -6,7 +6,7 @@ const report = text => { el("status").textContent = text }
 async function loadKeys() {
   const candidate = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open("aegis-link-v1", 1)
+    const open = indexedDB.open("heisenberg-link-v1", 1)
     open.onupgradeneeded = () => open.result.createObjectStore("device")
     open.onerror = () => reject(open.error)
     open.onsuccess = () => {
@@ -44,7 +44,7 @@ async function start() {
       report("Public key copied.")
     } catch { report("Select and copy the public key manually.") }
   }
-  el("account").value = localStorage.getItem("aegis-account") || ""
+  el("account").value = localStorage.getItem("heisenberg-account") || ""
   el("sync").disabled = false
   el("sync").onclick = () => run(true)
   el("verify").onclick = () => run(false)
@@ -64,7 +64,7 @@ async function start() {
       try {
         const list = await api(path + "/devices", undefined, access_token)
         if (list.user_id === user_id && list.devices.some(d => d.current && d.device_id === device_id)) {
-          localStorage.setItem("aegis-account", user_id)
+          localStorage.setItem("heisenberg-account", user_id)
           result = "Phone verified. Test session closed. Vault remains locked."
           if (sync) {
             result = "Sync failed. Check the key and current revision."

@@ -12,7 +12,7 @@ test("security alerts and a late credential reply in the rendered workspace", as
   })
   try {
     const page = await browser.newPage()
-    await page.route("https://aegis.test/**", async (route) => {
+    await page.route("https://heisenberg.test/**", async (route) => {
       const name = new URL(route.request().url()).pathname
       await route.fulfill({
         path: path.join(dist, name === "/" ? "index.html" : name),
@@ -100,7 +100,7 @@ test("security alerts and a late credential reply in the rendered workspace", as
         resolveReveal: () => resolveReveal(ok(entry)),
       }
     })
-    await page.goto("https://aegis.test/")
+    await page.goto("https://heisenberg.test/")
     const button = (name) => page.getByRole("button", { name, exact: true })
     const alertSection = page.getByRole("region", { name: "Session security" })
     await button("Security Status").click()
@@ -200,7 +200,7 @@ test("simulated three-finger input resets on cancel and submits in click order",
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL })
   try {
     const page = await browser.newPage()
-    await page.route("https://aegis.test/**", route => {
+    await page.route("https://heisenberg.test/**", route => {
       const name = new URL(route.request().url()).pathname
       return route.fulfill({ path: path.join(dist, name === "/" ? "index.html" : name) })
     })
@@ -221,7 +221,7 @@ test("simulated three-finger input resets on cancel and submits in click order",
         },
       }
     })
-    await page.goto("https://aegis.test/")
+    await page.goto("https://heisenberg.test/")
     const button = name => page.getByRole("button", { name, exact: true })
     await button("Security Status").click()
     await button("Start verification").click()

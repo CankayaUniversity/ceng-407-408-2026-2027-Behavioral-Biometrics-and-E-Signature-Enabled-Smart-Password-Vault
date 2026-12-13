@@ -59,7 +59,7 @@ function SidebarPreview({ initialRoute = "dashboard" }: { initialRoute?: Route }
             <ShieldCheck aria-hidden="true" className="size-5" />
           </div>
           <div>
-            <div className="text-sm font-semibold tracking-tight">Aegis Vault</div>
+            <div className="text-sm font-semibold tracking-tight">Heisenberg Vault</div>
             <div className="text-xs text-muted-foreground">Security Workspace</div>
           </div>
         </div>

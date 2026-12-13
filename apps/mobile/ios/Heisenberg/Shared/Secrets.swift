@@ -7,7 +7,7 @@ enum Secrets {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "SharedGroup") as? String,
               !group.isEmpty else { throw Problem.invalid }
         return [kSecClass as String:kSecClassGenericPassword,
-                kSecAttrAccessGroup as String:group, kSecAttrService as String:"Aegis.MOB02",
+                kSecAttrAccessGroup as String:group, kSecAttrService as String:"Heisenberg.MOB02",
                 kSecAttrAccount as String:name]
     }
 
@@ -31,7 +31,7 @@ enum Secrets {
     static func unlock() async throws -> Profile {
         let context = LAContext()
         guard try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                                               localizedReason: "Unlock Aegis passwords") else { throw Problem.unauthorized }
+                                               localizedReason: "Unlock Heisenberg passwords") else { throw Problem.unauthorized }
         var item = try query("profile")
         item[kSecUseAuthenticationContext as String] = context
         item[kSecReturnData as String] = true

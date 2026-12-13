@@ -191,7 +191,7 @@ class VaultBridge {
       process.platform === "win32" ? "Scripts/python.exe" : "bin/python"
     )
     const python =
-      process.env.AEGIS_PYTHON ||
+      process.env.HEISENBERG_PYTHON ||
       (existsSync(local)
         ? local
         : process.platform === "win32"
@@ -204,7 +204,7 @@ class VaultBridge {
         "-m",
         "apps.desktop.services.vault_worker",
         file,
-        `http://127.0.0.1:${Number(process.env.AEGIS_LOCAL_BACKEND_PORT || 8000)}`,
+        `http://127.0.0.1:${Number(process.env.HEISENBERG_LOCAL_BACKEND_PORT || 8000)}`,
       ],
       {
         cwd: repository,

@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repository = path.resolve(kit, "../../../..")
-const temporary = mkdtempSync(path.join(tmpdir(), "aegis-live-ui-"))
+const temporary = mkdtempSync(path.join(tmpdir(), "heisenberg-live-ui-"))
 const python =
-  process.env.AEGIS_PYTHON ||
+  process.env.HEISENBERG_PYTHON ||
   path.join(
     repository,
     ".venv",
@@ -23,7 +23,7 @@ writeFileSync(
 )
 const env = {
   ...process.env,
-  AEGIS_PYTHON: python,
+  HEISENBERG_PYTHON: python,
   DATABASE_URL: `sqlite:///${path.join(temporary, "backend.db")}`,
 }
 delete env.ELECTRON_RUN_AS_NODE

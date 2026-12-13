@@ -26,8 +26,8 @@ export async function openAutofillFixture(repository, temporary, autofillDirecto
   chmodSync(host, 0o700)
   const directory = path.join(profile, "NativeMessagingHosts")
   mkdirSync(directory, { recursive: true })
-  writeFileSync(path.join(directory, "com.aegis.vault.json"), JSON.stringify({
-    name: "com.aegis.vault", description: "Disposable autofill test host", path: host,
+  writeFileSync(path.join(directory, "com.heisenberg.vault.json"), JSON.stringify({
+    name: "com.heisenberg.vault", description: "Disposable autofill test host", path: host,
     type: "stdio", allowed_origins: [`chrome-extension://${id}/`],
   }))
 
@@ -53,7 +53,7 @@ export async function openAutofillFixture(repository, temporary, autofillDirecto
       headless: true,
       env: {
         ...process.env,
-        AEGIS_AUTOFILL_DIRECTORY: autofillDirectory,
+        HEISENBERG_AUTOFILL_DIRECTORY: autofillDirectory,
       },
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
     })

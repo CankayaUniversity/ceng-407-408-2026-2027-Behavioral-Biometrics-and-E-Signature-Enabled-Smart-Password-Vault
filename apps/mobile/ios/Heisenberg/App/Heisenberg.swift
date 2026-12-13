@@ -3,7 +3,7 @@ import CryptoKit
 import LocalAuthentication
 
 @main
-struct AegisApp: App {
+struct HeisenbergApp: App {
     var body: some Scene { WindowGroup { Home().tint(.mint).preferredColorScheme(.dark) } }
 }
 
@@ -133,7 +133,7 @@ struct Home: View {
                 } else { Pairing(store: store) }
             }
             .disabled(store.busy)
-            .navigationTitle("Aegis")
+            .navigationTitle("Heisenberg")
             .overlay { if store.busy { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
             .safeAreaInset(edge: .bottom) { Text(store.message).font(.footnote).padding() }
             .sheet(item: $store.draft) { Editor(store: store, entry: $0) }
@@ -180,7 +180,9 @@ struct Home: View {
 
 struct Pairing: View {
     @ObservedObject var store: Store
-    @State private var endpoint = "", account = "", transfer = ""
+    @State private var endpoint = ""
+    @State private var account = ""
+    @State private var transfer = ""
     var body: some View {
         Form {
             Section("1 · Approve this phone on desktop") {

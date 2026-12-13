@@ -36,11 +36,11 @@ A cancelled attempt is removed from the native flow immediately and from the Pyt
 
 From `apps/desktop/ui/app-ui-kit` run `npm run test:app05` for deterministic attempt tests, then `npm run build` and `npm run test:app05:browser` for the rendered security states and delayed credential race. The browser test uses Playwright Chromium by default. Set `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` to use local Google Chrome. It uses simulated preload responses without creating a backend or changing the Vite port. It exercises keyboard activation, disabled controls, preview isolation and a separate master-password form after a fixture sign-in.
 
-Run the real Electron Vault and login smoke tests from the same workspace after building. Set `AEGIS_LOCAL_BACKEND_PORT` to a free port. The Vault smoke uses an isolated database and app profile. It enrolls a simulator, feeds synthetic timing windows through the existing desktop behavioral bridge, and lets the worker submit a qualifying event to the authenticated BE-11 endpoint. It verifies the alert, clearance of previously displayed password and notes, and denial of a direct Reveal call. It cancels one challenge, expires a second in the disposable backend, and completes a fresh challenge using DEV-12. The original session returns to `TRUSTED` with its original expiry. A fresh master-password unlock is still required. The same smoke advances the existing native idle clock to exercise VLT-06.
+Run the real Electron Vault and login smoke tests from the same workspace after building. Set `HEISENBERG_LOCAL_BACKEND_PORT` to a free port. The Vault smoke uses an isolated database and app profile. It enrolls a simulator, feeds synthetic timing windows through the existing desktop behavioral bridge, and lets the worker submit a qualifying event to the authenticated BE-11 endpoint. It verifies the alert, clearance of previously displayed password and notes, and denial of a direct Reveal call. It cancels one challenge, expires a second in the disposable backend, and completes a fresh challenge using DEV-12. The original session returns to `TRUSTED` with its original expiry. A fresh master-password unlock is still required. The same smoke advances the existing native idle clock to exercise VLT-06.
 
 ```sh
-AEGIS_LOCAL_BACKEND_PORT=18047 npm run test:vault:desktop
-AEGIS_LOCAL_BACKEND_PORT=18047 npm run test:login:desktop
+HEISENBERG_LOCAL_BACKEND_PORT=18047 npm run test:vault:desktop
+HEISENBERG_LOCAL_BACKEND_PORT=18047 npm run test:login:desktop
 ```
 
 ### DEV-13 retry and timeout policy

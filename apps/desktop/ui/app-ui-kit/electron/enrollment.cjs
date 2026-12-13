@@ -24,7 +24,7 @@ class EnrollmentBridge {
       process.platform === "win32" ? "Scripts/python.exe" : "bin/python"
     )
     const python =
-      process.env.AEGIS_PYTHON ||
+      process.env.HEISENBERG_PYTHON ||
       (fs.existsSync(local)
         ? local
         : process.platform === "win32"

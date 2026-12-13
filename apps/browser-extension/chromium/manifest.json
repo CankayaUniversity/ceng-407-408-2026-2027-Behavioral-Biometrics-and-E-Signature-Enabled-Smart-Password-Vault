@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Aegis Vault Autofill",
+  "name": "Heisenberg Vault Autofill",
   "version": "0.1.0",
-  "description": "Fill a selected credential from the unlocked Aegis desktop vault.",
+  "description": "Fill a selected credential from the unlocked Heisenberg desktop vault.",
   "minimum_chrome_version": "106",
   "permissions": ["activeTab", "scripting", "nativeMessaging"],
   "action": {
-    "default_title": "Aegis Vault Autofill",
+    "default_title": "Heisenberg Vault Autofill",
     "default_popup": "popup.html"
   }
 }

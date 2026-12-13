@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chromium Native Messaging host for the user's local Aegis desktop socket."""
+"""Chromium Native Messaging host for the user's local Heisenberg desktop socket."""
 
 import json
 import os
@@ -16,7 +16,7 @@ MAX_RESPONSE = 1_000_000
 
 
 def exchange(message: dict) -> dict:
-    directory = Path(os.environ.get("AEGIS_AUTOFILL_DIRECTORY", f"/tmp/aegis-autofill-{os.getuid()}"))
+    directory = Path(os.environ.get("HEISENBERG_AUTOFILL_DIRECTORY", f"/tmp/heisenberg-autofill-{os.getuid()}"))
     info = directory.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Unsafe local endpoint")

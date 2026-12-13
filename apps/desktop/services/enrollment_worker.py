@@ -394,7 +394,7 @@ def main():
         raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, terminate)
-    port = int(os.environ.get("AEGIS_LOCAL_BACKEND_PORT", "8000"))
+    port = int(os.environ.get("HEISENBERG_LOCAL_BACKEND_PORT", "8000"))
     if not 1 <= port <= 65535:
         raise ValueError("Invalid local backend port")
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=5.0, trust_env=False, follow_redirects=False) as client:

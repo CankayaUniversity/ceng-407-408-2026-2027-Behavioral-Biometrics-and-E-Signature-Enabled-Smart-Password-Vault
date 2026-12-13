@@ -55,7 +55,7 @@ export function LoginPage({
       className="mx-auto max-w-2xl space-y-5 rounded-xl border border-border p-6"
       aria-label="Desktop sign-in"
     >
-      <h2 className="text-xl font-semibold">Sign in to Aegis Vault</h2>
+      <h2 className="text-xl font-semibold">Sign in to Heisenberg Vault</h2>
       <p>
         Use your enrolled simulator device. This is a
         simulated fingerprint scan; the backend still verifies a fresh signed

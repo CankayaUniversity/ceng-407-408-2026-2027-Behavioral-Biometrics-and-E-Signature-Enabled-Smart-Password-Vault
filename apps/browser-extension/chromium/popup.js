@@ -1,4 +1,4 @@
-const hostName = "com.aegis.vault"
+const hostName = "com.heisenberg.vault"
 
 function activeOrigin(value) {
   try {
@@ -89,17 +89,17 @@ const messages = {
   UNSUPPORTED_SITE: "Open a supported sign-in page.",
   NO_LOGIN_FORM: "No supported sign-in form was found.",
   PAGE_CHANGED: "The page changed or the request expired. Open the extension again.",
-  VAULT_LOCKED: "Unlock your vault in Aegis and open the extension again.",
-  UNAUTHORIZED_SESSION: "Sign in to Aegis and unlock your vault.",
+  VAULT_LOCKED: "Unlock your vault in Heisenberg and open the extension again.",
+  UNAUTHORIZED_SESSION: "Sign in to Heisenberg and unlock your vault.",
   SELECTION_EXPIRED: "This selection expired. Open the extension again.",
-  BUSY: "Aegis is busy. Open the extension again.",
+  BUSY: "Heisenberg is busy. Open the extension again.",
 }
 
 async function showPopup() {
   const status = document.querySelector("#status")
   const entries = document.querySelector("#entries")
   const browser = browserAutofill(chrome)
-  const unavailable = "Aegis Autofill is unavailable. Open Aegis and check the browser host setup."
+  const unavailable = "Heisenberg Autofill is unavailable. Open Heisenberg and check the browser host setup."
   try {
     const selection = await browser.list()
     document.querySelector("#origin").textContent = selection.origin ?? ""

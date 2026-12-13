@@ -1,4 +1,4 @@
-"""Run from repository root with python -m apps.mobile.ios.Aegis.Tests.interop."""
+"""Run from repository root with python -m apps.mobile.ios.Heisenberg.Tests.interop."""
 from pathlib import Path
 from subprocess import check_output, run
 from tempfile import TemporaryDirectory

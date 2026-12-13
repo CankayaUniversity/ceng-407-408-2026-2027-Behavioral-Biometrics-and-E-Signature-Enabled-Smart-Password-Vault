@@ -14,7 +14,7 @@ class BehaviorBridge {
   }
   start() {
     const local = path.join(repository, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python")
-    const python = process.env.AEGIS_PYTHON || (fs.existsSync(local) ? local : process.platform === "win32" ? "python" : "python3")
+    const python = process.env.HEISENBERG_PYTHON || (fs.existsSync(local) ? local : process.platform === "win32" ? "python" : "python3")
     const child = spawn(python, ["-u", "-m", "apps.desktop.services.behavior_worker", this.directory], {
       cwd: repository, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     })

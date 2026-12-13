@@ -26,7 +26,7 @@ function createWindow() {
     height: 820,
     minWidth: 960,
     minHeight: 640,
-    title: "Aegis Vault",
+    title: "Heisenberg Vault",
     backgroundColor: "#090d17",
     show: false,
     webPreferences: {
@@ -92,7 +92,7 @@ function createWindow() {
   const checkVaultPolicy = () => vault.enforceLocalPolicy();
   let stopAutofill;
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
-  if (process.platform === "darwin" && (defaultUserData || process.env.AEGIS_AUTOFILL_DIRECTORY)) {
+  if (process.platform === "darwin" && (defaultUserData || process.env.HEISENBERG_AUTOFILL_DIRECTORY)) {
     const blocked = () => window.isDestroyed() || vaultAuthorizationPending();
     void startAutofill(createAutofillHandler(vault, blocked))
       .then(stop => {

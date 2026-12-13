@@ -44,5 +44,5 @@ python -m pytest -q tests/integration/test_device_pairing.py tests/integration/t
 
 From the desktop UI workspace after building, run `npm run test:app05`,
 `npm run test:vault` and `npm run test:autofill`. For real Electron and
-Chromium coverage, run `AI07_POLICY_MODE=multi-window AEGIS_TEST_AUTOFILL=1 npm run test:vault:desktop`
+Chromium coverage, run `AI07_POLICY_MODE=multi-window HEISENBERG_TEST_AUTOFILL=1 npm run test:vault:desktop`
 with an installed Playwright Chromium and an isolated backend port.

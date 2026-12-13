@@ -15,7 +15,7 @@ final class PasswordProvider: ASCredentialProviderViewController, UITableViewDat
         view.backgroundColor = .systemBackground
         status.numberOfLines = 0
         status.textAlignment = .center
-        status.text = "Allow AutoFill in Aegis first."
+        status.text = "Allow AutoFill in Heisenberg first."
         let cancel = UIButton(type: .system)
         cancel.setTitle("Cancel", for: .normal)
         cancel.addTarget(self, action: #selector(stop), for: .touchUpInside)
@@ -46,7 +46,7 @@ final class PasswordProvider: ASCredentialProviderViewController, UITableViewDat
             }
         })
         guard hosts.count == 1, let target = hosts.first, let expiry = Secrets.permit() else {
-            status.text = "No eligible target or AutoFill permission. Open Aegis."
+            status.text = "No eligible target or AutoFill permission. Open Heisenberg."
             return
         }
         host = target
