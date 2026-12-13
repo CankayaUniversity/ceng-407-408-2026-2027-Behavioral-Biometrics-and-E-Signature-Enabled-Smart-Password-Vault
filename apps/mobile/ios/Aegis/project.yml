@@ -1,0 +1,55 @@
+name: Aegis
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    VAULT_ID: edu.cankaya.aegis
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+targets:
+  Aegis:
+    type: application
+    platform: iOS
+    sources: [App, Shared, ../App/Portable.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(VAULT_ID)
+    dependencies:
+      - target: AegisPasswords
+        embed: true
+    entitlements:
+      path: App/Aegis.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)$(VAULT_ID).shared"]
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        SharedGroup: $(AppIdentifierPrefix)$(VAULT_ID).shared
+        NSFaceIDUsageDescription: Unlock your encrypted Aegis vault.
+        NSLocalNetworkUsageDescription: Connect to your private vault server.
+  AegisPasswords:
+    type: app-extension
+    platform: iOS
+    sources: [Provider, Shared, ../App/Portable.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(VAULT_ID).passwords
+        APPLICATION_EXTENSION_API_ONLY: YES
+    entitlements:
+      path: Provider/Provider.entitlements
+      properties:
+        keychain-access-groups: ["$(AppIdentifierPrefix)$(VAULT_ID).shared"]
+        com.apple.developer.authentication-services.autofill-credential-provider: true
+    info:
+      path: Provider/Info.plist
+      properties:
+        SharedGroup: $(AppIdentifierPrefix)$(VAULT_ID).shared
+        NSFaceIDUsageDescription: Confirm a password fill.
+        NSLocalNetworkUsageDescription: Check your vault session.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.authentication-services-credential-provider-ui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PasswordProvider

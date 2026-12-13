@@ -1,0 +1,53 @@
+# Aegis for iPhone · MOB-02
+
+This XcodeGen project sits alongside the original diagnostics probe and reuses
+its AV01 cipher. Use synthetic records and a dedicated private HTTPS endpoint.
+The app requires iOS 16+, a passcode, enrolled biometrics and an online backend.
+
+## Build and sign
+
+1. Install Xcode and XcodeGen. From apps/mobile/ios/Aegis run
+   `xcodegen generate && open Aegis.xcodeproj`.
+2. Set VAULT_ID to a unique reverse-DNS identifier in the project settings.
+   Select the same signing team for both targets. Verify Keychain Sharing
+   for both targets with the same expanded prefix and group, and AutoFill
+   Credential Provider for AegisPasswords. Use matching provisioning profiles.
+3. Run Aegis on the phone. Enable AegisPasswords under system AutoFill settings.
+   Test signed hardware before merging. Do not use production credentials.
+
+## Pair and synchronize
+
+Follow docs/mobile-pairing.md and docs/vault-sync.md to initialize the backend
+and publish a nonempty test snapshot via Cmd/Ctrl+Shift+Y. The private HTTPS
+proxy must allow POST /v1/auth/challenges and /v1/auth/verify, GET on
+/v1/sessions/{id}, POST on its /revoke route and GET/PUT on its /vault route.
+Keep X-Vault-Version and Authorization intact. Redirects are refused.
+
+Leave the iPhone pairing view open. Transfer the public key to the desktop
+clipboard. Press Cmd/Ctrl+Shift+D, compare every device ID character and approve.
+Enter the HTTPS origin, account UUID and private Base64 transfer key from
+desktop on the phone. Approve biometrics. Pairing is saved only after a verified
+download. Restarting before completion generates a new device ID. Revoke the
+abandoned registration on desktop. Revoke before removing local pairing too.
+
+Unlock to fetch current records. Search, add, edit and delete operate on the
+encrypted shared snapshot. A conflict closes the vault without retrying. Reopen
+and reapply the edit. Desktop SYNC-01 only imports confirmed title changes for
+existing IDs. New records, deletions and other fields do not propagate to its
+local file. Never treat this prototype as your sole password store.
+
+## Device checks
+
+- Verify cancellation, wrong key, revoked phone and offline behavior. Confirm
+  backgrounding clears the app view. Session checks run every ten seconds
+  during use with a two-minute nominal lifetime. Manual Lock cancels fill access.
+- Add a synthetic entry for an exact HTTPS host. Tap Allow one AutoFill.
+  Switch to Safari within 60 seconds, choose the provider, authenticate and
+  select a matching account. Repeat with an app associated to the same domain.
+  The explicit one-use permission survives switching apps. No passwords are
+  indexed. A new signed session is required, and selection rechecks the record.
+- Verify no fill after cancellation, expiry, manual lock, revocation, record
+  changes or on a sibling host. Test parallel saves and recovery from a conflict.
+- Run `python -m apps.mobile.ios.Aegis.Tests.interop` at repository root on
+  macOS with Swift and project Python dependencies. This checks encoding and
+  matching, not signing, UI, entitlements or biometric prompts.
