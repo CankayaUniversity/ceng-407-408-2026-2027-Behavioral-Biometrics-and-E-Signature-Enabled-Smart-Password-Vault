@@ -333,6 +333,7 @@ try {
   )
   await button("Start verification").click()
   await button("Confirm simulated fingerprint").waitFor()
+  if (autofill) await autofill.checkLocked()
   await button("Cancel verification").click()
   await button("Confirm simulated fingerprint").waitFor({ state: "hidden" })
   assert.equal(
