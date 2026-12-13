@@ -102,7 +102,7 @@ npm run build --workspace=web
 npm run desktop:start
 ```
 
-Set `AEGIS_PYTHON` if the repository `.venv` lacks the backend requirements.
+Set `HEISENBERG_PYTHON` if the repository `.venv` lacks the backend requirements.
 
 - Try Dashboard or demo navigation before signing in: no protected dashboard.
 - Complete Enrollment using the local service, return to Login, and begin.

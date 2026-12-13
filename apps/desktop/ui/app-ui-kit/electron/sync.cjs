@@ -29,7 +29,7 @@ async function syncVault({ window, vault, enrollment, blocked, userData, dialog,
   const { binding } = await enrollment.call("vault_binding")
   check()
   const owner = binding.user_id
-  const port = Number(process.env.AEGIS_LOCAL_BACKEND_PORT || 8000)
+  const port = Number(process.env.HEISENBERG_LOCAL_BACKEND_PORT || 8000)
   const url = "http://127.0.0.1:" + port + "/v1/sessions/" + encodeURIComponent(binding.session_id) + "/vault"
   const headers = { Authorization: "Bearer " + binding.bearer_token }
   const get = () => fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(10000) })

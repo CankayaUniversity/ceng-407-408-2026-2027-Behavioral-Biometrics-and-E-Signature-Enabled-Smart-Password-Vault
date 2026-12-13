@@ -130,7 +130,7 @@ npm run build --workspace=web
 npm run desktop:start
 ```
 
-Set `AEGIS_PYTHON` to the backend-capable Python executable if the repository's
+Set `HEISENBERG_PYTHON` to the backend-capable Python executable if the repository's
 `.venv` lacks its dependencies. Then:
 
 1. Complete **Enrollment** using the local service, not the UI mock service.

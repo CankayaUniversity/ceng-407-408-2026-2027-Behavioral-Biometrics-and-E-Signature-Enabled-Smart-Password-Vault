@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { BehaviorBridge } from "../electron/behavior.cjs"
-const directory = () => mkdtempSync(path.join(tmpdir(), "aegis-ai05-"))
+const directory = () => mkdtempSync(path.join(tmpdir(), "heisenberg-ai05-"))
 
 test("real Python bridge: consent, enrollment, scores, deletion and restart", async () => {
   const root = directory()
@@ -51,13 +51,13 @@ test("pause clears pending enrollment and worker failure is sanitized", async ()
     assert.equal(second.enrollment_sessions, 1)
     assert.equal(second.model_ready, false)
     await bridge.stop()
-    const old = process.env.AEGIS_PYTHON
-    process.env.AEGIS_PYTHON = path.join(root, "missing-python")
+    const old = process.env.HEISENBERG_PYTHON
+    process.env.HEISENBERG_PYTHON = path.join(root, "missing-python")
     try {
       assert.equal((await bridge.call("play", { action: "genuine", consent: true })).status, "bridge_unavailable")
     } finally {
-      if (old === undefined) delete process.env.AEGIS_PYTHON
-      else process.env.AEGIS_PYTHON = old
+      if (old === undefined) delete process.env.HEISENBERG_PYTHON
+      else process.env.HEISENBERG_PYTHON = old
     }
   } finally { await bridge.stop(); rmSync(root, { recursive: true, force: true }) }
 })

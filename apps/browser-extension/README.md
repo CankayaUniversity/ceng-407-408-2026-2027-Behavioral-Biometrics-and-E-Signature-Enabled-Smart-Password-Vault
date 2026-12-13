@@ -7,11 +7,11 @@ the user.
 
 ## Install for a local demo
 
-1. Build and start Aegis Electron and its backend as described in
+1. Build and start Heisenberg Electron and its backend as described in
    [the desktop guide](../desktop/README.md).
 2. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, and
    use **Load unpacked** with the `chromium` directory next to this document.
-   Copy the **Aegis Vault Autofill** extension ID shown by that browser.
+   Copy the **Heisenberg Vault Autofill** extension ID shown by that browser.
 3. From the repository root, register the local host. For Edge, replace
    `chrome` with `edge` and use the ID shown in Edge.
 
@@ -28,9 +28,9 @@ the user.
    python3 -m http.server 8765 --bind 127.0.0.1 --directory apps/browser-extension/demo
    ```
 
-5. Sign in and open **Vault** in Aegis. Save a synthetic username and password
+5. Sign in and open **Vault** in Heisenberg. Save a synthetic username and password
    with **Website** set to `http://127.0.0.1:8765/`, and keep the vault unlocked.
-   Open that address in the browser, click **Aegis Vault Autofill**, and select
+   Open that address in the browser, click **Heisenberg Vault Autofill**, and select
    the saved login. Both fields should fill. Lock the vault to confirm the
    extension rejects another attempt after reloading the test page.
 
@@ -71,7 +71,7 @@ outside this macOS demo.
 
 In `apps/desktop/ui/app-ui-kit`, run `npm run test:autofill` for the local host
 and origin/selection tests. With Playwright Chromium and the backend Python
-requirements installed, run `AEGIS_TEST_AUTOFILL=1 npm run test:vault:desktop`
+requirements installed, run `HEISENBERG_TEST_AUTOFILL=1 npm run test:vault:desktop`
 after the web build. The smoke test uses a separate browser profile, host
-registration, socket, backend database and vault. Set `AEGIS_LOCAL_BACKEND_PORT`
+registration, socket, backend database and vault. Set `HEISENBERG_LOCAL_BACKEND_PORT`
 if the default test port is occupied.

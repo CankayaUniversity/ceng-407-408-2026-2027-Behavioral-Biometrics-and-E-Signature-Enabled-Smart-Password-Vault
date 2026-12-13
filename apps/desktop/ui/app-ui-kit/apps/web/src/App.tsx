@@ -56,7 +56,7 @@ export function App() {
           </div>
 
           <div>
-            <p className="font-semibold tracking-tight">Aegis Vault</p>
+            <p className="font-semibold tracking-tight">Heisenberg Vault</p>
             <p className="text-xs text-muted-foreground">Security Workspace</p>
           </div>
         </div>

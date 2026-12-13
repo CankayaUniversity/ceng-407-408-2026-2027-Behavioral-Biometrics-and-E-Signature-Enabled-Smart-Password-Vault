@@ -1,4 +1,4 @@
-# Aegis Vault Desktop
+# Heisenberg Vault Desktop
 
 Cross-platform desktop application skeleton using Electron,
 React, TypeScript, and the existing shared UI kit.
@@ -122,7 +122,7 @@ python3 -m venv .venv
 On Windows use `.venv\Scripts\python.exe` instead of `.venv/bin/python`.
 Launch Electron in another terminal using the development or built mode above.
 Choose **Local backend + Python simulator** in Enrollment (the Electron default).
-The bridge uses the repository's `.venv` if available; set `AEGIS_PYTHON` to an
+The bridge uses the repository's `.venv` if available; set `HEISENBERG_PYTHON` to an
 absolute Python executable path before launching Electron to override it.
 No additional JavaScript dependencies were introduced for enrollment.
 
@@ -269,7 +269,7 @@ Full graphical desktop login integration and restart notification
 now use the shared APP-03 desktop session; see the APP-03 guide for tested flows and limits.
 
 For the new isolated live integration smoke test, build the web app and run
-`npm run test:behavior:live-desktop` from `ui/app-ui-kit`, with `AEGIS_PYTHON`
+`npm run test:behavior:live-desktop` from `ui/app-ui-kit`, with `HEISENBERG_PYTHON`
 pointing to an environment containing backend dependencies. It starts a disposable
 backend on port 8000, uses a temporary database/app data directory, and exercises
 real keyboard events in the practice area. Port 8000 must be free. The backend
@@ -286,9 +286,9 @@ session; leaving the timing page only pauses collection.
 
 From `ui/app-ui-kit`, run `npm run test:login` for controller/native bridge tests,
 and `npm run test:login:desktop` after building for isolated real Electron/backend
-coverage. Set `AEGIS_PYTHON` to a Python environment with backend requirements.
+coverage. Set `HEISENBERG_PYTHON` to a Python environment with backend requirements.
 The smoke test uses a disposable database and app-data directory. Set
-`AEGIS_LOCAL_BACKEND_PORT` to use another local port when 8000 is occupied.
+`HEISENBERG_LOCAL_BACKEND_PORT` to use another local port when 8000 is occupied.
 
 ## APP-04 password vault
 
@@ -327,7 +327,7 @@ a late restriction.
 Run `npm run test:vault` in the UI kit for native checks. Run
 `npm run test:vault:desktop` after the web build for real Electron and backend
 coverage. The latter uses synthetic credentials, a temporary database and
-app directory, with port 8000 free and `AEGIS_PYTHON` set if needed.
+app directory, with port 8000 free and `HEISENBERG_PYTHON` set if needed.
 
 ### Optional simulated three-finger recovery (DEV-11)
 

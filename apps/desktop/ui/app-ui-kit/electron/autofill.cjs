@@ -70,8 +70,8 @@ function createAutofillHandler(vault, blocked) {
   }
 }
 
-async function startAutofill(handle, directory = process.env.AEGIS_AUTOFILL_DIRECTORY ||
-  `/tmp/aegis-autofill-${process.getuid()}`) {
+async function startAutofill(handle, directory = process.env.HEISENBERG_AUTOFILL_DIRECTORY ||
+  `/tmp/heisenberg-autofill-${process.getuid()}`) {
   await fs.mkdir(directory, { recursive: true, mode: 0o700 })
   const info = await fs.lstat(directory)
   if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077))

@@ -81,16 +81,16 @@ test("reauthentication and changed credential origin both prevent release", asyn
 })
 
 test("native messaging framing reaches the desktop through a private socket", { skip: process.platform === "win32" }, async () => {
-  const directory = await mkdtemp("/tmp/aegis-fill-test-")
+  const directory = await mkdtemp("/tmp/heisenberg-fill-test-")
   const stop = await startAutofill(createAutofillHandler(vaultFixture(), () => false), directory)
-  const python = process.env.AEGIS_PYTHON || "python3"
+  const python = process.env.HEISENBERG_PYTHON || "python3"
   const host = resolve(__dirname, "../../../../browser-extension/native_host.py")
   const send = async value => new Promise((done, reject) => {
     const bytes = Buffer.from(JSON.stringify(value))
     const header = Buffer.alloc(4)
     header.writeUInt32LE(bytes.length)
     const child = execFile(python, [host], {
-      env: { ...process.env, AEGIS_AUTOFILL_DIRECTORY: directory },
+      env: { ...process.env, HEISENBERG_AUTOFILL_DIRECTORY: directory },
       encoding: "buffer",
     }, (error, stdout) => {
       if (error) return reject(error)

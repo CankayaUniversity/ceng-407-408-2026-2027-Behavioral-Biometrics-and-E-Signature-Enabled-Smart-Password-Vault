@@ -82,7 +82,7 @@ test("worker termination and restart require enrollment", async () => {
 })
 
 test("identity store publishes one encrypted record and never overwrites it", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "aegis-device-store-"))
+  const directory = await mkdtemp(join(tmpdir(), "heisenberg-device-store-"))
   const saved = { private_key: "test-only" }
   const encrypted = Buffer.from("opaque ciphertext from test key store")
   const store = new DeviceIdentityStore(directory, {

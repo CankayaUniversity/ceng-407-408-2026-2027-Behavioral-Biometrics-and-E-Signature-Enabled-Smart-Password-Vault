@@ -10,13 +10,13 @@ import assert from "node:assert/strict"
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repository = path.resolve(kit, "../../../..")
 const python =
-  process.env.AEGIS_PYTHON ||
+  process.env.HEISENBERG_PYTHON ||
   path.join(
     repository,
     ".venv",
     process.platform === "win32" ? "Scripts/python.exe" : "bin/python"
   )
-const temporary = mkdtempSync(path.join(tmpdir(), "aegis-enrollment-"))
+const temporary = mkdtempSync(path.join(tmpdir(), "heisenberg-enrollment-"))
 const entry = path.join(temporary, "launch.cjs")
 writeFileSync(
   entry,
@@ -25,8 +25,8 @@ writeFileSync(
 const env = {
   ...process.env,
   DATABASE_URL: `sqlite:///${path.join(temporary, "test.db")}`,
-  AEGIS_PYTHON: python,
-  AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
+  HEISENBERG_PYTHON: python,
+  HEISENBERG_LOCAL_BACKEND_PORT: process.env.HEISENBERG_LOCAL_BACKEND_PORT || "8000",
 }
 delete env.ELECTRON_RUN_AS_NODE
 let backend
@@ -45,7 +45,7 @@ try {
       "--host",
       "127.0.0.1",
       "--port",
-      env.AEGIS_LOCAL_BACKEND_PORT,
+      env.HEISENBERG_LOCAL_BACKEND_PORT,
     ],
     { cwd: repository, env, stdio: ["ignore", "ignore", "pipe"] }
   )

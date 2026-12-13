@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repository = path.resolve(kit, "../../../..")
-const temporary = mkdtempSync(path.join(tmpdir(), "aegis-vault-ui-"))
-const autofillDirectory = process.env.AEGIS_TEST_AUTOFILL === "1"
-  ? mkdtempSync("/tmp/aegis-fill-smoke-") : null
+const temporary = mkdtempSync(path.join(tmpdir(), "heisenberg-vault-ui-"))
+const autofillDirectory = process.env.HEISENBERG_TEST_AUTOFILL === "1"
+  ? mkdtempSync("/tmp/heisenberg-fill-smoke-") : null
 const python =
-  process.env.AEGIS_PYTHON ||
+  process.env.HEISENBERG_PYTHON ||
   path.join(
     repository,
     ".venv",
@@ -26,11 +26,11 @@ writeFileSync(
 const calibration = path.join(temporary, "calibration.json")
 const env = {
   ...process.env,
-  AEGIS_PYTHON: python,
+  HEISENBERG_PYTHON: python,
   BEHAVIORAL_CALIBRATION_REPORT: calibration,
   DATABASE_URL: `sqlite:///${path.join(temporary, "backend.db")}`,
-  AEGIS_LOCAL_BACKEND_PORT: process.env.AEGIS_LOCAL_BACKEND_PORT || "8000",
-  ...(autofillDirectory ? { AEGIS_AUTOFILL_DIRECTORY: autofillDirectory } : {}),
+  HEISENBERG_LOCAL_BACKEND_PORT: process.env.HEISENBERG_LOCAL_BACKEND_PORT || "8000",
+  ...(autofillDirectory ? { HEISENBERG_AUTOFILL_DIRECTORY: autofillDirectory } : {}),
 }
 delete env.ELECTRON_RUN_AS_NODE
 const requiredRiskWindows = env.AI07_POLICY_MODE === "multi-window"
@@ -77,7 +77,7 @@ try {
       "--host",
       "127.0.0.1",
       "--port",
-      env.AEGIS_LOCAL_BACKEND_PORT,
+      env.HEISENBERG_LOCAL_BACKEND_PORT,
     ],
     { cwd: repository, env, stdio: ["ignore", "ignore", "pipe"] }
   )
@@ -198,7 +198,7 @@ try {
   await form.getByLabel("Password", { exact: true }).fill(password)
   const notes = "synthetic-recovery-notes"
   await form.getByLabel("Notes", { exact: true }).fill(notes)
-  if (process.env.AEGIS_TEST_AUTOFILL === "1") {
+  if (process.env.HEISENBERG_TEST_AUTOFILL === "1") {
     const { openAutofillFixture } = await import("./autofill.smoke.mjs")
     autofill = await openAutofillFixture(repository, temporary, autofillDirectory)
     await form.getByLabel("Website", { exact: true }).fill(autofill.origin)
