@@ -166,7 +166,7 @@ export function EnrollmentPage() {
 
       <ol
         aria-label="Enrollment steps"
-        className="flex flex-wrap gap-4 text-sm"
+        className="flex flex-wrap gap-2 text-sm"
       >
         {["User", "Device & finger", "Review", "Result"].map((title, index) => (
           <li
@@ -174,8 +174,10 @@ export function EnrollmentPage() {
             aria-current={step === index ? "step" : undefined}
             className={
               step === index
-                ? "font-semibold text-primary"
-                : "text-muted-foreground"
+                ? "rounded-full border border-primary/40 bg-primary/15 px-4 py-1.5 font-semibold text-primary"
+                : step > index
+                  ? "rounded-full border border-success/30 bg-success/10 px-4 py-1.5 text-success"
+                  : "rounded-full border border-border px-4 py-1.5 text-muted-foreground"
             }
           >
             {index + 1}. {title}
@@ -324,7 +326,19 @@ export function EnrollmentPage() {
 
           {step === 3 && (
             <div className="space-y-4">
-              <div role="status" aria-live="polite">
+              <div
+                role="status"
+                aria-live="polite"
+                className={
+                  busy
+                    ? "rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+                    : state.status === "success"
+                      ? "rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm font-medium text-success"
+                      : state.status === "cancelled"
+                        ? "rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+                        : "rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm font-medium text-warning"
+                }
+              >
                 {busy
                   ? state.phase === "registration"
                     ? "Creating user…"
@@ -338,7 +352,7 @@ export function EnrollmentPage() {
               {state.error && (
                 <p
                   role="alert"
-                  className="rounded-md border border-destructive p-3 text-sm"
+                  className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
                 >
                   {messages[state.error] ??
                     "Enrollment could not be completed. Review the current result before restarting."}

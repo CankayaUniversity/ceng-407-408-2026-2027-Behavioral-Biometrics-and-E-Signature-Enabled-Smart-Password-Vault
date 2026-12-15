@@ -1,13 +1,17 @@
+import { useEffect, useRef } from "react"
 import {
   LayoutDashboard,
   LockKeyhole,
   LogIn,
+  LogOut,
+  ShieldAlert,
   ShieldCheck,
   UserPlus,
 } from "lucide-react"
 
-import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import { Navigation } from "@workspace/ui/components/navigation"
+import { StatusBadge } from "@workspace/ui/components/status-badge"
 
 import { useAppController } from "./controllers/use-app-controller"
 import { VaultPage } from "./pages/vault-page"
@@ -15,6 +19,7 @@ import { LoginPage } from "./pages/login-page"
 import { EnrollmentPage } from "./pages/enrollment-page"
 import { DashboardPage, SecurityStatusPage } from "./pages/desktop-pages"
 import { isRestricted } from "./auth/session-controller"
+import { sessionTone } from "./auth/session-tone"
 
 const navigationItems = [
   {
@@ -46,12 +51,22 @@ const navigationItems = [
 
 export function App() {
   const { activePage, pageTitle, navigate, session, auth } = useAppController()
+  const scroller = useRef<HTMLElement>(null)
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 })
+  }, [activePage])
+  const showSessionBar =
+    auth.authenticated ||
+    isRestricted(auth.state) ||
+    auth.state === "AUTH_PENDING"
+  const showRestrictedBanner =
+    isRestricted(auth.state) && activePage !== "security"
 
   return (
-    <div className="flex min-h-svh bg-background text-foreground">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-4">
+    <div className="flex h-svh overflow-hidden bg-background text-foreground">
+      <aside className="flex h-svh w-64 shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar p-4">
         <div className="mb-8 flex items-center gap-3 px-2 py-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
             <ShieldCheck aria-hidden="true" className="size-6" />
           </div>
 
@@ -67,6 +82,11 @@ export function App() {
             disabled:
               isRestricted(auth.state) &&
               ["dashboard", "vault"].includes(item.id),
+            hint:
+              isRestricted(auth.state) &&
+              ["dashboard", "vault"].includes(item.id)
+                ? "Unavailable while the session is restricted. Verify on Security Status."
+                : undefined,
           }))}
           activeId={activePage}
           onNavigate={navigate}
@@ -74,29 +94,68 @@ export function App() {
           className="w-full border-0 bg-transparent p-0"
         />
 
-        <div className="mt-auto space-y-3 px-2 pt-8">
-          <Badge variant="outline">Enrollment + behavioral verification</Badge>
-          <p className="text-xs leading-5 text-muted-foreground">
-            Sign in with your enrolled simulator. Behavioral verification uses
-            the same session. Open Vault to manage local credentials.
+        <div className="mt-auto space-y-3 rounded-xl border border-sidebar-border bg-card/60 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Session</span>
+            <StatusBadge
+              tone={sessionTone[auth.state].tone}
+              pulse={auth.state === "AUTH_PENDING"}
+            >
+              {sessionTone[auth.state].label}
+            </StatusBadge>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Device</span>
+            <StatusBadge tone={auth.device_ready ? "success" : "neutral"}>
+              {auth.device_ready ? "Simulator enrolled" : "Not enrolled"}
+            </StatusBadge>
+          </div>
+          <p className="text-[11px] leading-4 text-muted-foreground">
+            Simulated fingerprint device. No physical sensor is used.
           </p>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-8">
-        {(auth.authenticated ||
-          isRestricted(auth.state) ||
-          auth.state === "AUTH_PENDING") && (
-          <div className="mb-4 flex items-center justify-between">
-            <p role="status">Session: {auth.state}</p>
-            <button
-              className="rounded border border-border px-4 py-2 focus-visible:outline-2 focus-visible:outline-ring"
+      <main
+        ref={scroller}
+        className="relative min-w-0 flex-1 overflow-y-auto"
+      >
+        {(showSessionBar || showRestrictedBanner) && (
+          <div className="sticky top-0 z-20 space-y-3 border-b border-border bg-background/90 px-8 py-3 backdrop-blur">
+        {showSessionBar && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-4 py-2.5">
+            <p role="status" className="flex items-center gap-2 text-sm">
+              <StatusBadge
+                tone={sessionTone[auth.state].tone}
+                pulse={auth.state === "AUTH_PENDING"}
+              >
+                Session: {auth.state}
+              </StatusBadge>
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => void session.run("logout")}
             >
+              <LogOut aria-hidden="true" className="size-4" />
               Sign out of application
-            </button>
+            </Button>
           </div>
         )}
+        {showRestrictedBanner && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-destructive">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <ShieldAlert aria-hidden="true" className="size-5" />
+              Your session is restricted. Vault and credential access are paused.
+            </p>
+            <Button size="sm" variant="destructive" onClick={() => void navigate("security")}>
+              Open Security Status
+            </Button>
+          </div>
+        )}
+          </div>
+        )}
+        <div className="mx-auto w-full max-w-6xl px-8 py-8">
         <header className="mb-8 border-b border-border pb-6">
           <p className="mb-2 text-xs tracking-widest text-muted-foreground uppercase">
             Workspace
@@ -114,7 +173,9 @@ export function App() {
           />
         )}
 
-        {activePage === "dashboard" && <DashboardPage auth={auth} />}
+        {activePage === "dashboard" && (
+          <DashboardPage auth={auth} onNavigate={(page) => void navigate(page)} />
+        )}
         {activePage === "vault" && <VaultPage session={session} />}
         {activePage === "preview" && <DashboardPage />}
 
@@ -131,6 +192,7 @@ export function App() {
         >
           <EnrollmentPage />
         </section>
+        </div>
       </main>
     </div>
   )

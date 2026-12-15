@@ -1,4 +1,7 @@
+import { Fingerprint, LogIn, ShieldCheck, UserPlus } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
+import { StatusBadge } from "@workspace/ui/components/status-badge"
+import { sessionTone } from "../auth/session-tone"
 import type { AuthSnapshot } from "../auth/session-controller"
 import { SessionController } from "../auth/session-controller"
 
@@ -52,17 +55,34 @@ export function LoginPage({
   }
   return (
     <section
-      className="mx-auto max-w-2xl space-y-5 rounded-xl border border-border p-6"
+      className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-border bg-card/60 p-8 shadow-sm"
       aria-label="Desktop sign-in"
     >
-      <h2 className="text-xl font-semibold">Sign in to Heisenberg Vault</h2>
-      <p>
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
+            <Fingerprint aria-hidden="true" className="size-7" />
+          </span>
+          <h2 className="text-xl font-semibold">Sign in to Heisenberg Vault</h2>
+        </div>
+        <StatusBadge
+          tone={sessionTone[auth.state].tone}
+          pulse={auth.state === "AUTH_PENDING"}
+        >
+          {sessionTone[auth.state].label}
+        </StatusBadge>
+      </div>
+      <p className="text-sm text-muted-foreground">
         Use your enrolled simulator device. This is a
         simulated fingerprint scan; the backend still verifies a fresh signed
         response. Signing in does not unlock a password vault.
       </p>
-      <div role="status" aria-live="polite">
-        <p>Authentication: {auth.state}</p>
+      <div
+        role="status"
+        aria-live="polite"
+        className="space-y-1 rounded-lg border border-border bg-muted/30 p-4 text-sm"
+      >
+        <p className="font-medium">Authentication: {auth.state}</p>
         {auth.busy && (
           <p>
             {auth.phase === "requesting"
@@ -99,15 +119,21 @@ export function LoginPage({
           }
           onClick={() => void session.run("begin")}
         >
+          <LogIn aria-hidden="true" className="size-4" />
           Begin sign-in
         </Button>
         {auth.state === "AUTH_PENDING" && (
           <>
-            <Button disabled={auth.busy} onClick={() => void complete(true)}>
+            <Button
+              variant="success"
+              disabled={auth.busy}
+              onClick={() => void complete(true)}
+            >
+              <ShieldCheck aria-hidden="true" className="size-4" />
               Simulate successful finger scan
             </Button>
             <Button
-              variant="outline"
+              variant="destructive"
               disabled={auth.busy}
               onClick={() => void complete(false)}
             >
@@ -121,9 +147,10 @@ export function LoginPage({
           </Button>
         )}
         <Button variant="outline" onClick={onEnroll}>
+          <UserPlus aria-hidden="true" className="size-4" />
           Create user and enroll device
         </Button>
-        <Button variant="outline" onClick={onPreview}>
+        <Button variant="ghost" onClick={onPreview}>
           Explore demo workspace
         </Button>
         {auth.authenticated && (
