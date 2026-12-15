@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import type { FormEvent } from "react"
+import { Eye, KeyRound, Lock, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
+import { StatusBadge } from "@workspace/ui/components/status-badge"
 import { Input } from "@workspace/ui/components/input"
 import type { SessionController } from "../auth/session-controller"
 
@@ -209,11 +211,29 @@ export function VaultPage({ session }: { session: SessionController }) {
 
   return (
     <section
-      className="space-y-5 rounded-xl border border-border p-6"
+      className="space-y-5 rounded-xl border border-border bg-card/40 p-6"
       aria-label="Password vault"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p role="status">
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge
+            tone={
+              state === "unlocked"
+                ? "warning"
+                : state === "locked"
+                  ? "success"
+                  : "neutral"
+            }
+          >
+            {state === "unlocked"
+              ? "Unlocked"
+              : state === "locked"
+                ? "Locked"
+                : state === "not_created"
+                  ? "No vault"
+                  : "Unknown"}
+          </StatusBadge>
+        <p role="status" className="text-sm text-muted-foreground">
           {message ||
             (busy
               ? "Working…"
@@ -225,6 +245,7 @@ export function VaultPage({ session }: { session: SessionController }) {
                     ? "Vault locked."
                     : "Check your vault status to continue.")}
         </p>
+        </div>
         {(state === "unlocked" || busy) && (
           <Button
             variant="outline"
@@ -233,6 +254,7 @@ export function VaultPage({ session }: { session: SessionController }) {
               void api.lock().catch(() => {})
             }}
           >
+            <Lock aria-hidden="true" className="size-4" />
             Lock vault
           </Button>
         )}
@@ -282,6 +304,7 @@ export function VaultPage({ session }: { session: SessionController }) {
         <>
           <div className="flex gap-3">
             <Button disabled={busy} onClick={() => setPanel({ mode: "add" })}>
+              <Plus aria-hidden="true" className="size-4" />
               Add entry
             </Button>
             <Button
@@ -292,21 +315,38 @@ export function VaultPage({ session }: { session: SessionController }) {
                 void run(api.list, setEntries)
               }}
             >
+              <RefreshCw aria-hidden="true" className="size-4" />
               Refresh entries
             </Button>
           </div>
-          {entries.length === 0 && <p>No entries yet.</p>}
-          <ul className="divide-y divide-border">
+          {entries.length === 0 && (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-10 text-center">
+              <KeyRound aria-hidden="true" className="size-8 text-muted-foreground" />
+              <p>No entries yet.</p>
+              <p className="text-sm text-muted-foreground">
+                Add your first credential. It is encrypted before it is saved.
+              </p>
+            </div>
+          )}
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
             {entries.map((entry) => (
               <li
                 key={entry.record_id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 bg-card/60 px-4 py-3"
               >
-                <div className="min-w-0 break-words">
-                  <p className="font-semibold">{entry.title}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {entry.username} {entry.url}
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-base font-semibold text-primary uppercase"
+                  >
+                    {(entry.title || "?").charAt(0)}
+                  </span>
+                  <div className="min-w-0 break-words">
+                    <p className="font-semibold">{entry.title}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {entry.username} {entry.url}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -314,6 +354,7 @@ export function VaultPage({ session }: { session: SessionController }) {
                     variant="outline"
                     onClick={() => detail(entry.record_id, "view")}
                   >
+                    <Eye aria-hidden="true" className="size-4" />
                     Reveal
                   </Button>
                   <Button
@@ -321,13 +362,15 @@ export function VaultPage({ session }: { session: SessionController }) {
                     variant="outline"
                     onClick={() => detail(entry.record_id, "edit")}
                   >
+                    <Pencil aria-hidden="true" className="size-4" />
                     Edit
                   </Button>
                   <Button
                     disabled={busy}
-                    variant="outline"
+                    variant="destructive"
                     onClick={() => setPanel({ mode: "delete", entry })}
                   >
+                    <Trash2 aria-hidden="true" className="size-4" />
                     Delete
                   </Button>
                 </div>
@@ -339,7 +382,7 @@ export function VaultPage({ session }: { session: SessionController }) {
       {panel?.mode === "view" && (
         <section
           aria-label="Revealed entry"
-          className="space-y-3 rounded-lg border p-4"
+          className="space-y-3 rounded-xl border border-warning/40 bg-warning/5 p-4"
         >
           <h2 className="font-semibold">{panel.entry.title}</h2>
           <p className="break-all">Password: {panel.entry.password}</p>
@@ -358,7 +401,7 @@ export function VaultPage({ session }: { session: SessionController }) {
           onSubmit={saveEntry}
           aria-label={panel.mode === "edit" ? "Edit entry" : "New entry"}
           key={panel.mode === "edit" ? panel.entry.record_id : "new"}
-          className="max-w-lg space-y-3 rounded-lg border p-4"
+          className="max-w-lg space-y-3 rounded-xl border border-border bg-muted/20 p-4"
         >
           {fields.map((field) => (
             <label key={field} className="block space-y-1">
@@ -389,7 +432,7 @@ export function VaultPage({ session }: { session: SessionController }) {
       {panel?.mode === "delete" && (
         <section
           aria-label="Confirm deletion"
-          className="space-y-3 rounded-lg border p-4"
+          className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4"
         >
           <p>
             Delete <strong>{panel.entry.title}</strong> from this vault?

@@ -5,6 +5,13 @@ import {
   AlertTitle,
 } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
+import {
+  CheckCircle2,
+  Fingerprint,
+  Info,
+  ShieldAlert,
+  TriangleAlert,
+} from "lucide-react"
 import { canReauthenticate } from "../auth/session-controller"
 import type {
   AuthSnapshot,
@@ -59,6 +66,22 @@ const securityMessages: Record<SessionState, [string, string]> = {
     "Security service unavailable",
     "Check the desktop and backend connection, then check session status again.",
   ],
+}
+
+const alertStyle: Record<
+  SessionState,
+  { variant: "default" | "success" | "warning" | "destructive"; icon: "ok" | "info" | "warn" | "alert" }
+> = {
+  TRUSTED: { variant: "success", icon: "ok" },
+  SIGNED_OUT: { variant: "default", icon: "info" },
+  AUTH_PENDING: { variant: "default", icon: "info" },
+  SUSPICIOUS: { variant: "destructive", icon: "alert" },
+  LOCKED: { variant: "destructive", icon: "alert" },
+  REAUTH_REQUIRED: { variant: "warning", icon: "warn" },
+  EXPIRED: { variant: "warning", icon: "warn" },
+  REVOKED: { variant: "destructive", icon: "alert" },
+  FAILED: { variant: "destructive", icon: "alert" },
+  UNAVAILABLE: { variant: "warning", icon: "warn" },
 }
 
 const attemptMessages: Record<AttemptPhase, string> = {
@@ -130,13 +153,32 @@ export function SecurityAlert({
   return (
     <section aria-label="Session security" className="space-y-3">
       <Alert
+        variant={alertStyle[auth.state].variant}
+        className={
+          alertStyle[auth.state].variant === "destructive" ||
+          alertStyle[auth.state].variant === "warning"
+            ? "p-5"
+            : undefined
+        }
         role={
           auth.state === "TRUSTED" || auth.state === "SIGNED_OUT"
             ? "status"
             : "alert"
         }
       >
-        <AlertTitle>
+        {alertStyle[auth.state].icon === "ok" && (
+          <CheckCircle2 aria-hidden="true" className="size-5" />
+        )}
+        {alertStyle[auth.state].icon === "info" && (
+          <Info aria-hidden="true" className="size-5" />
+        )}
+        {alertStyle[auth.state].icon === "warn" && (
+          <TriangleAlert aria-hidden="true" className="size-5" />
+        )}
+        {alertStyle[auth.state].icon === "alert" && (
+          <ShieldAlert aria-hidden="true" className="size-5" />
+        )}
+        <AlertTitle className="text-base font-semibold">
           <h2>{title}</h2>
         </AlertTitle>
         <AlertDescription>{description}</AlertDescription>
@@ -150,7 +192,21 @@ export function SecurityAlert({
       {hostAPI &&
         (recoverable ||
           (auth.state === "TRUSTED" && phase === "confirmed")) && (
-          <p role="status">{attemptMessages[phase]}</p>
+          <p
+            role="status"
+            className={
+              phase === "confirmed"
+                ? "flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success"
+                : ["failed", "expired", "timeout", "limit_reached"].includes(phase)
+                  ? "rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  : "flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
+            }
+          >
+            {phase === "waiting" && (
+              <Fingerprint aria-hidden="true" className="size-4 shrink-0" />
+            )}
+            {attemptMessages[phase]}
+          </p>
         )}
       <div className="flex flex-wrap gap-2">
         {recoverable && (

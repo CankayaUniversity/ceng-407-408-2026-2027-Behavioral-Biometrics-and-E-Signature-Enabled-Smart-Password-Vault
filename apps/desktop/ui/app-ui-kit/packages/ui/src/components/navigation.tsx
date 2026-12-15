@@ -6,6 +6,8 @@ export type NavigationItem = {
   label: string
   icon?: ReactNode
   disabled?: boolean
+  /** Shown as a tooltip, e.g. why an item is unavailable. */
+  hint?: string
 }
 
 export type NavigationProps = {
@@ -26,19 +28,20 @@ export function Navigation({
 }: NavigationProps) {
   return (
     <nav aria-label={ariaLabel} className={cn("flex w-60 flex-col gap-1 rounded-lg border bg-card p-2", className)}>
-      {items.map(({ id, label, icon, disabled }) => (
+      {items.map(({ id, label, icon, disabled, hint }) => (
         <button
           key={id}
           type="button"
           disabled={disabled}
+          title={hint}
           aria-current={id === activeId ? "page" : undefined}
           onClick={() => onNavigate(id)}
           className={cn(
-            "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors",
+            "relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            "disabled:pointer-events-none disabled:opacity-50",
+            "disabled:cursor-not-allowed disabled:opacity-40",
             id === activeId
-              ? "bg-primary text-primary-foreground"
+              ? "bg-primary/15 text-primary before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary"
               : "text-muted-foreground hover:bg-muted hover:text-foreground",
           )}
         >

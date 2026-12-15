@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Button } from "@workspace/ui/components/button"
+import { StatusBadge } from "@workspace/ui/components/status-badge"
 import { LiveController } from "../behavior/live-controller"
 import { MIN_CALIBRATION_WINDOWS } from "../behavior/demo-calibration"
 import type { ComparisonGroup } from "../behavior/demo-calibration"
@@ -10,6 +11,42 @@ const comparisonLabels: Record<ComparisonGroup, string> = {
   guest: "Guest",
 }
 const comparisonGroups = ["owner", "guest"] as const
+
+/** Shows a distance against its threshold. Lower is closer to the profile. */
+function DistanceMeter({
+  distance,
+  threshold,
+}: {
+  distance: number
+  threshold: number
+}) {
+  const within = distance <= threshold
+  const width = Math.min(distance / (threshold * 2), 1) * 100
+  return (
+    <div
+      className="space-y-1"
+      role="img"
+      aria-label={`Distance ${distance.toFixed(2)} against threshold ${threshold}`}
+    >
+      <div className="relative h-3 overflow-hidden rounded-full bg-muted">
+        <div
+          className={
+            within
+              ? "h-full rounded-full bg-success transition-all"
+              : "h-full rounded-full bg-destructive transition-all"
+          }
+          style={{ width: `${width}%` }}
+        />
+        <div className="absolute inset-y-0 left-1/2 w-0.5 bg-foreground/70" />
+      </div>
+      <div className="flex justify-between text-xs text-muted-foreground">
+        <span>Closer to profile</span>
+        <span>Threshold</span>
+        <span>Further</span>
+      </div>
+    </div>
+  )
+}
 
 function median(scores: readonly number[]) {
   const sorted = [...scores].sort((a, b) => a - b)
@@ -85,13 +122,26 @@ export function LiveBehaviorPage({
       className="space-y-5 rounded-xl border border-border p-6"
       aria-label="Live behavioral verification"
     >
-      <h2 className="text-xl font-semibold">Live behavioral verification</h2>
-      <p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Live behavioral verification</h2>
+        <div className="flex flex-wrap gap-2">
+          <StatusBadge tone={result.authenticated ? "success" : "neutral"}>
+            {result.authenticated ? "Signed in" : "Not signed in"}
+          </StatusBadge>
+          <StatusBadge tone={result.model_ready ? "success" : "warning"}>
+            {result.model_ready ? "Profile ready" : "Profile not ready"}
+          </StatusBadge>
+          <StatusBadge tone={state.active ? "info" : "neutral"} pulse={state.active}>
+            {state.active ? "Collecting" : "Paused"}
+          </StatusBadge>
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">
         First complete local user/device enrollment and sign in from Login. Only
         timing inside the practice area is measured; other fields and
         applications are never monitored.
       </p>
-      <p>
+      <p className="text-sm text-muted-foreground">
         Sign in from the Login page before starting a recording. Behavioral
         verification uses that same application session and never grants access.
       </p>
@@ -239,7 +289,13 @@ export function LiveBehaviorPage({
           className="space-y-2 rounded-lg border border-border p-4"
         >
           <h3 className="font-semibold">Latest completed verification</h3>
-          <p>
+          <p
+            className={
+              state.lastScore.verification.accepted
+                ? "font-medium text-success"
+                : "font-medium text-destructive"
+            }
+          >
             App decision:{" "}
             {state.lastScore.verification.accepted
               ? "Match"
@@ -247,6 +303,12 @@ export function LiveBehaviorPage({
             {" · "}Distance {state.lastScore.verification.distance?.toFixed(3)}
             {" · "}Threshold {state.lastScore.verification.threshold}
           </p>
+          {score?.distance != null && (
+            <DistanceMeter
+              distance={score.distance}
+              threshold={state.lastScore.verification.threshold ?? demoThreshold ?? 3}
+            />
+          )}
           {demoThreshold != null && score?.distance != null && (
             <p className="font-medium">
               Demo result:{" "}
