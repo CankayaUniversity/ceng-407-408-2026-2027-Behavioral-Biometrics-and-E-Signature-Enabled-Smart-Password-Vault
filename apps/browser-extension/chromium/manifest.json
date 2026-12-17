@@ -3,14 +3,34 @@
   "name": "Heisenberg Vault Autofill",
   "version": "0.2.0",
   "description": "Fill a selected credential from the unlocked Heisenberg desktop vault.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp6oFAJLjxKpGRMH/ORL7f4ewKO2sWsjpQZU57GDbDvQbnsrhjF+Y7XI8Ym/hjBHrMjUvuI7NF/HlN1jrDzw8ssdoGiVTa2aeo76V3/uwttLtETU3YaF++fa7yqRwcyIcwleIV3YsxSLSVYVHc9VZtUPRA4balcLjh0eaVHpPq6iKu+rxGnTt/AXOM6rbgaaZjHA7BPDmpkAWIklFC3y5BpCh/Xnht38b7U36HyLfAXZXLRFY9BfbT1HpMmQ4zJ2/SaB7Yytset0jMB4bC+ELUqwfdo635cO08amDN1eQi309xAIL0fwA1swenJZVrN2eOUfWAQRd0Vk8E34raoBTfwIDAQAB",
   "minimum_chrome_version": "114",
-  "permissions": ["activeTab", "scripting", "nativeMessaging"],
-  "host_permissions": ["https://*/*", "http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"],
-  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "http://[::1]/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
   "content_scripts": [
     {
-      "matches": ["https://*/*", "http://127.0.0.1/*", "http://localhost/*", "http://[::1]/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://*/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "http://[::1]/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }

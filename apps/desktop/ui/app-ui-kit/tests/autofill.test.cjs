@@ -80,6 +80,67 @@ test("reauthentication and changed credential origin both prevent release", asyn
     { ok: false, code: "ORIGIN_MISMATCH" })
 })
 
+test("a session that expires during a read releases no credential", async () => {
+  const vault = vaultFixture()
+  const handle = createAutofillHandler(vault, () => false)
+  const { ticket } = await handle(request("list"))
+  vault.call = async () => ({ ok: false, code: "UNAUTHORIZED_SESSION" })
+  const reply = await handle(request("fill", { ticket, record_id: record.record_id }))
+  assert.deepEqual(reply, { ok: false, code: "UNAUTHORIZED_SESSION" })
+  // The selection was consumed, so it cannot be replayed once the session is back.
+  vault.call = async () => ({ ok: true, result: record })
+  assert.equal((await handle(request("fill", { ticket, record_id: record.record_id }))).code, "SELECTION_EXPIRED")
+  vault.call = async () => ({ ok: false, code: "UNAUTHORIZED_SESSION" })
+  assert.deepEqual(await handle(request("list")), { ok: false, code: "UNAUTHORIZED_SESSION" })
+})
+
+test("a local risk restriction blocks new lists and fills before the vault is touched", async () => {
+  const vault = vaultFixture()
+  const handle = createAutofillHandler(vault, () => false)
+  const { ticket } = await handle(request("list"))
+  vault.calls.length = 0
+  let restricted = true
+  vault.enforceLocalPolicy = () => {
+    // The real bridge retires the vault when the restriction starts, which ends every selection.
+    if (restricted) vault.revoke()
+    return !restricted
+  }
+  assert.deepEqual(await handle(request("list")), { ok: false, code: "VAULT_LOCKED" })
+  assert.deepEqual(await handle(request("fill", { ticket, record_id: record.record_id })), { ok: false, code: "VAULT_LOCKED" })
+  assert.deepEqual(vault.calls, [])
+  // After a fresh unlock the old selection stays dead.
+  restricted = false
+  assert.equal((await handle(request("fill", { ticket, record_id: record.record_id }))).code, "SELECTION_EXPIRED")
+  assert.equal((await handle(request("list"))).ok, true)
+})
+
+test("a selection does not survive lock and unlock", async () => {
+  const vault = vaultFixture()
+  const handle = createAutofillHandler(vault, () => false)
+  const { ticket } = await handle(request("list"))
+  vault.revoke()
+  assert.deepEqual(await handle(request("fill", { ticket, record_id: record.record_id })), { ok: false, code: "SELECTION_EXPIRED" })
+  assert.deepEqual(vault.calls, ["list"])
+})
+
+test("a selection expires after 30 seconds", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 })
+  const vault = vaultFixture()
+  const handle = createAutofillHandler(vault, () => false)
+  const { ticket } = await handle(request("list"))
+  t.mock.timers.tick(30_001)
+  assert.deepEqual(await handle(request("fill", { ticket, record_id: record.record_id })), { ok: false, code: "SELECTION_EXPIRED" })
+  assert.deepEqual(vault.calls, ["list"])
+})
+
+test("a credential reply is valid for a short moment only", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 })
+  const handle = createAutofillHandler(vaultFixture(), () => false)
+  const { ticket } = await handle(request("list"))
+  const reply = await handle(request("fill", { ticket, record_id: record.record_id }))
+  assert.equal(reply.expiresAt - Date.now(), 1500)
+})
+
 test("native messaging framing reaches the desktop through a private socket", { skip: process.platform === "win32" }, async () => {
   const directory = await mkdtemp("/tmp/heisenberg-fill-test-")
   const stop = await startAutofill(createAutofillHandler(vaultFixture(), () => false), directory)

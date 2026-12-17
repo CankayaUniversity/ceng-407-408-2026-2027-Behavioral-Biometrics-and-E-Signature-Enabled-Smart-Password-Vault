@@ -61,6 +61,7 @@
       if (!done) show(null, reply?.ok === false ? reply.code : "PAGE_CHANGED")
     } catch {
       close()
+      show(null, "BRIDGE_UNAVAILABLE")
     } finally {
       busy = false
     }
@@ -71,6 +72,7 @@
     UNAUTHORIZED_SESSION: "Sign in to Heisenberg and unlock your vault.",
     PAGE_CHANGED: "The page changed. Click the field to try again.",
     SELECTION_EXPIRED: "This selection expired. Click the field to try again.",
+    BRIDGE_UNAVAILABLE: "Heisenberg could not be reached. Open the desktop app and try again.",
   }
 
   function show(request, code) {
@@ -146,7 +148,8 @@
       const now = findLoginForm()
       if (!now || now[0] !== inputs[0] || now[1] !== inputs[1]) return
       if (reply?.ok && reply.entries.length) show({ inputs, anchor, ticket: reply.ticket, items: reply.entries })
-      else if (reply?.ok === false) show(null, reply.code)
+      // Stay quiet on ordinary pages when the desktop app is simply not running.
+      else if (reply?.ok === false && reply.code !== "BRIDGE_UNAVAILABLE") show(null, reply.code)
     } catch {
       // Extension reloaded or desktop unavailable: stay quiet on ordinary pages.
     } finally {

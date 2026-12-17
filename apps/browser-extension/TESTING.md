@@ -1,0 +1,111 @@
+# Manual test of browser autofill (FILL-01, FILL-02)
+
+A teammate should reach a working fill in under 10 minutes on a Mac with Chrome
+or Edge. Use synthetic data only. Every command runs from the repository root
+unless it says otherwise.
+
+## Before you start
+
+- macOS with Chrome or Edge, opened at least once by your user.
+- Python 3.11+ and Node 24. The backend and desktop app are set up as in the
+  [README quick start](../../README.md#quick-start).
+- Port 8000 (backend), 8765 and 8766 (demo sites) are free.
+
+## 1. Start the app (about 3 minutes)
+
+1. Start the backend and the desktop app as in the quick start. Leave both
+   running.
+2. In Heisenberg choose **Enrollment**, create an account, sign in with the
+   simulated fingerprint, and open **Vault**. Create a vault and unlock it.
+3. Add one entry. Title `Demo account`, **Website** `http://127.0.0.1:8765/`,
+   a synthetic username and password.
+
+If Login shows a failure and the backend log shows `403` for
+`/v1/auth/challenges`, the app remembers a device that this backend does not
+know (for example after the backend database was recreated). Quit the app, move
+`simulator-device.v1.enc` and `behavioral-profiles` out of
+`~/Library/Application Support/Electron/`, start it again and enroll anew.
+
+## 2. Install the browser pieces (about 2 minutes)
+
+```sh
+python3 apps/browser-extension/install_host.py
+```
+
+It registers the host for every browser you have and prints the extension ID.
+The ID is the same on every machine because the manifest pins a public key.
+
+1. Open `chrome://extensions` (or `edge://extensions`), switch **Developer mode**
+   on, choose **Load unpacked** and select `apps/browser-extension/chromium`.
+2. The card must read **Heisenberg Vault Autofill 0.2.0** and show the ID that
+   the script printed. A different ID means another copy of the extension is
+   loaded. Remove it and load this folder.
+3. Check the setup:
+
+```sh
+python3 apps/browser-extension/install_host.py --check
+```
+
+Every line must start with `ok`. A line `note ... desktop app is not running`
+means the desktop app is closed. Fix any `FAIL` line before going on. It tells
+you what to do.
+
+## 3. Start the demo sites (1 minute)
+
+```sh
+python3 apps/browser-extension/demo/serve.py
+```
+
+It serves the same pages on two different origins: `http://127.0.0.1:8765/`
+(has the saved login) and `http://127.0.0.1:8766/` (does not).
+
+## 4. Checks
+
+Open each page in the browser where you loaded the extension. Reload a page after
+loading or reloading the extension. Do not submit forms.
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Open `http://127.0.0.1:8765/`. Click **Username**. | A small list under the field shows `Demo account`. No password is shown. |
+| 2 | Press the down arrow, then Enter. | Both fields fill with your synthetic values. The list closes. |
+| 3 | Reload. Click **Password**. Click `Demo account` with the mouse. | The list sits under the password field. Both fields fill. |
+| 4 | Reload. Click **Username**, then press Escape. | The list closes. Nothing is filled. |
+| 5 | Open `http://127.0.0.1:8766/` and click **Username**. | Nothing appears. This origin has no saved login. |
+| 6 | Open `http://127.0.0.1:8765/decoy.html` and click **Username**. | Nothing appears. The form sends its data to another origin. |
+| 7 | Open `http://127.0.0.1:8766/decoy.html` and click **Username**. | Nothing appears. |
+| 8 | In Heisenberg lock the vault. On the demo page reload and click **Username**. | A notice says Heisenberg is locked. Nothing is filled. Unlock again before going on. |
+| 9 | On the demo page click **Username** so the list shows. In Heisenberg lock the vault. Then press the down arrow and Enter in the browser. | If the list is still open, a locked notice appears. If it already closed, nothing happens. Either way nothing is filled. Unlock again. |
+| 10 | Quit the desktop app. On the demo page click **Username**. | Nothing appears and the page is unaffected. Start the app again, unlock the vault. |
+| 11 | Click the toolbar icon of the extension on the demo page. | The popup lists `Demo account`. Choosing it fills the form. |
+| 12 | If you can raise a suspicious-activity restriction in **Security Status**, click **Username** while it is restricted. | A locked notice. Nothing is filled. Skip this one if you cannot trigger it. The automated tests cover it. |
+
+A wrong result in any row is a bug. Write down the row, what you saw, and the
+last lines of the backend log.
+
+## 5. When something does not work
+
+| You see | Try |
+|---|---|
+| `--check` says `registered for a different extension` | Run `install_host.py` again. You loaded another copy of the extension. |
+| `--check` says the host is not registered for Edge or Chrome | Open that browser once, then run `install_host.py` again. |
+| No list appears anywhere | Reload the page after reloading the extension. Check the card on the extensions page for errors under **Service worker**. |
+| The list says `could not be reached` | Open the desktop app and sign in. |
+| Port in use when starting `serve.py` | `serve.py 9001 9002` uses other ports. Save the entry with the matching first URL. |
+
+## 6. Automated tests
+
+In `apps/desktop/ui/app-ui-kit`:
+
+```sh
+npm run test:autofill            # desktop bridge: origins, tickets, session, lock, restriction
+npm run test:autofill:browser    # extension in Chromium with a disposable host
+```
+
+and from the repository root:
+
+```sh
+python3 -m pytest tests/unit/test_browser_extension_install.py
+```
+
+The browser tests need Playwright Chromium. If your installed Chromium is a
+different version, set `HEISENBERG_TEST_CHROMIUM` to its executable.
