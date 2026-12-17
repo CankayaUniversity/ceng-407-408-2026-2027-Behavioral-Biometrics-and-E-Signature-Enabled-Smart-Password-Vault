@@ -1,9 +1,29 @@
-# FILL-01 Desktop Browser Autofill
+# FILL-01 / FILL-02 Desktop Browser Autofill
 
 The unpacked extension targets **Chrome and Edge on macOS**. It uses the same
-desktop vault and its current backend session checks. Select a matching stored
-login in the toolbar popup to fill the page. The extension leaves submission to
-the user.
+desktop vault and its current backend session checks. Click a username or
+password field on a matching site and choose a saved login from the inline
+suggestion (FILL-02), or pick it in the toolbar popup (FILL-01). The extension
+leaves submission to the user.
+
+## Inline suggestion (FILL-02)
+
+- The list opens only after a real mouse click on the sign-in field of a
+  supported form. Page load, script focus and script-made clicks do nothing and
+  never contact the desktop. Use the arrow keys and Enter, or click an entry.
+  Escape, scrolling, resizing or clicking elsewhere closes it.
+- The list shows titles only. The password is requested after you choose an
+  entry, and only a real click or key press counts. It goes to the extension's
+  isolated script and into the form, never to the page's own scripts before
+  that point.
+- A site with no saved login shows nothing. A locked vault or an unauthorized
+  session shows a short notice and fills nothing.
+- The suggestion lives in the browser's top layer inside a closed shadow root,
+  so page styles and scripts cannot restyle or read it.
+- The extension needs access to HTTPS sites and loopback HTTP because the
+  suggestion must work without opening the toolbar popup. It only acts on the
+  top-level document, and asks the desktop for the origin the browser reports,
+  not one supplied by the page.
 
 ## Install for a local demo
 
@@ -39,7 +59,7 @@ the user.
 - The browser grants access to the current tab when the user invokes the
   extension. Only the current top-level document is eligible. The extension
   rechecks the document and site before filling. Iframes, ambiguous forms,
-  cross-origin form actions, and new-password forms are outside this demo.
+  cross-origin form actions, hidden fields, and new-password forms are outside this demo.
 - The desktop matches the scheme, hostname and port of the saved Website URL.
   HTTPS sites and loopback HTTP demo sites are supported. The demo fills a
   same-origin POST form with one recognizable username and password field.
@@ -68,6 +88,14 @@ outside this macOS demo.
 - [Safari Web Extension native messaging](https://developer.apple.com/documentation/safariservices/messaging-between-the-app-and-javascript-in-a-safari-web-extension)
 
 ## Verification
+
+The inline suggestion has browser tests that use a disposable native host
+instead of the desktop app. In `apps/desktop/ui/app-ui-kit`, run
+`npm run test:autofill:inline`. It needs Playwright Chromium. If your installed
+Chromium version differs, set `HEISENBERG_TEST_CHROMIUM` to its executable.
+The tests cover a real and a synthetic click, keyboard selection, wrong site,
+hidden password field, cross-origin form action, iframe, locked vault, expired
+credential and the toolbar flow.
 
 In `apps/desktop/ui/app-ui-kit`, run `npm run test:autofill` for the local host
 and origin/selection tests. With Playwright Chromium and the backend Python
