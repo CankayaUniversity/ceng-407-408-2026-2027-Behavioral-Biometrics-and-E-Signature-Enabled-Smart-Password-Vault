@@ -1,16 +1,6 @@
-const hostName = "com.heisenberg.vault"
+import { siteOrigin as activeOrigin } from "./origin.js"
 
-function activeOrigin(value) {
-  try {
-    const url = new URL(value)
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-    return !url.username && !url.password &&
-      (url.protocol === "https:" || (loopback && url.protocol === "http:"))
-      ? url.origin : null
-  } catch {
-    return null
-  }
-}
+const hostName = "com.heisenberg.vault"
 
 // Chrome serializes this function into the extension's isolated world.
 export function useLoginForm(origin, credential = null) {

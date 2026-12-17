@@ -49,7 +49,8 @@ export async function openAutofillFixture(repository, temporary, autofillDirecto
   let browser
   try {
     browser = await chromium.launchPersistentContext(profile, {
-      channel: "chromium",
+      ...(process.env.HEISENBERG_TEST_CHROMIUM
+        ? { executablePath: process.env.HEISENBERG_TEST_CHROMIUM } : { channel: "chromium" }),
       headless: true,
       env: {
         ...process.env,

@@ -96,8 +96,8 @@ npm run test:vault:desktop               # real Electron + backend smoke test
 - The fingerprint device is a **simulator**. There is no physical sensor yet.
 - Behavioral thresholds are development values. Real false-accept and
   false-reject rates still need a separate evaluation.
-- Autofill is invoked from the extension popup. Inline suggestions and Safari
-  are not implemented.
+- Autofill works in Chrome and Edge on macOS, as an inline suggestion on
+  a sign-in field or from the extension popup. Safari is not implemented.
 - The iOS app has not yet been verified on a physical device. Android has a
   diagnostics app only.
 - Only macOS has been verified for the desktop app.
