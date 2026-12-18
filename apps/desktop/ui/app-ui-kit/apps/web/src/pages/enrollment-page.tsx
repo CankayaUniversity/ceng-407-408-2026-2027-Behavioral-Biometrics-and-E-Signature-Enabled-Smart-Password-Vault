@@ -109,9 +109,9 @@ export function EnrollmentPage() {
           Enrollment does not sign you in or unlock a vault.
         </p>
         <p className="text-sm text-muted-foreground">
-          The simulator keeps keys and finger slots in memory for this attempt.
-          Cancelling, restarting or closing the app discards them; server
-          records remain. Persistent device storage is not implemented.
+          {mode === "mock"
+            ? "Mock enrollment saves no device and cannot authorize sign-in."
+            : "Finish enrollment before quitting. On macOS the paired simulator is protected by the OS keychain. Windows is untested and Linux keeps it in memory only. Cancelling does not remove server records."}
         </p>
       </div>
 
