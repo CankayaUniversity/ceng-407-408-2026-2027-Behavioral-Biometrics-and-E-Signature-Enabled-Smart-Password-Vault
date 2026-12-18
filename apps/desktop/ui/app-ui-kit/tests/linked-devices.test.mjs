@@ -14,7 +14,7 @@ for (const approve of [false, true]) {
       },
     }
     await manageDevices({}, enrollment, () => false, {
-      clipboard: { readText: () => "x".repeat(43) },
+      clipboard: { readText: async () => "x".repeat(43) },
       dialog: { showMessageBox: async () => ({ response: replies.shift() }) },
     })
     assert.deepEqual(calls.map(c => c.action), approve ? ["list", "approve"] : ["list"])
