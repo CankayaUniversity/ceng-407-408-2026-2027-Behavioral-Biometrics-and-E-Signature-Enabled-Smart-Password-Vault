@@ -25,7 +25,8 @@ async function manageDevices(window, enrollment, blocked, { clipboard, dialog })
       lines.join("\n") + "\n\nTo link, copy the public key from your phone first.",
       ["Read public key from clipboard", ...(other.length ? ["Revoke a device"] : [])])
     if (choice === 1 && !blocked()) {
-      const key = clipboard.readText().trim()
+      // Electron 45 returns a Promise here, earlier versions a string.
+      const key = String(await clipboard.readText()).trim()
       if (!/^[A-Za-z0-9_-]{43}$/.test(key)) {
         await ask("Invalid public key", "Copy only the 43-character phone public key.")
         return
