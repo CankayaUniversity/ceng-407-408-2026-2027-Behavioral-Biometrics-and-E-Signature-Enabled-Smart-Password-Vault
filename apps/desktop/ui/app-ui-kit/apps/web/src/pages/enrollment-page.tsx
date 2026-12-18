@@ -111,7 +111,7 @@ export function EnrollmentPage() {
         <p className="text-sm text-muted-foreground">
           {mode === "mock"
             ? "Mock enrollment saves no device and cannot authorize sign-in."
-            : "Finish enrollment before quitting. macOS and Windows protect the paired simulator with OS storage. Linux keeps it in memory only. Cancelling does not remove server records."}
+            : "Finish enrollment before quitting. On macOS the paired simulator is protected by the OS keychain. Windows is untested and Linux keeps it in memory only. Cancelling does not remove server records."}
         </p>
       </div>
 

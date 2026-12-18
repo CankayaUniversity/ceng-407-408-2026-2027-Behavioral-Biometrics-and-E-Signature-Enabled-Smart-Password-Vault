@@ -160,8 +160,9 @@ export function LoginPage({
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        After restarting on macOS or Windows, use Begin sign-in with your
-        saved simulator. Linux requires a new enrollment after exit.
+        After restarting on macOS, use Begin sign-in with your saved
+        simulator. Windows is untested and Linux requires a new enrollment
+        after exit.
         Demo Preview cannot authorize access to your vault.
       </p>
     </section>

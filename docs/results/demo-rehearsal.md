@@ -15,6 +15,14 @@ A setup check, unit test or browser fixture cannot count as a walk.
 
 ## Attempts
 
+The first two attempts below failed because of the sandboxed environment
+(no package index access, no Electron download, no loopback socket). They
+were environment failures, not product defects. The Windows keychain path is
+untested; the walk covers macOS only. `npm run test:device-pairing` starts a
+real Python worker, so it needs `HEISENBERG_PYTHON` to point at a virtual
+environment with the project requirements. Without it one test reports
+`BRIDGE_UNAVAILABLE`.
+
 ### 2026-12-18 06:14:52 UTC · macOS 26.7.3 (arm64)
 
 Base `af9e4352a70ef0ed9940b8d22246fb62dd6d6f4d` · tracked UI patch SHA-256 `ed2e45c313f480b61cfd64a3e11e2230577de85e382b49816f1b036789ad4eb6` · Python 3.14.0 · Node v24.13.1 · npm 11.8.0
