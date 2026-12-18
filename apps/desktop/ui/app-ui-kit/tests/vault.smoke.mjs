@@ -1,13 +1,15 @@
 // APP-04: isolated real backend, enrolled simulator and Electron login lifecycle.
 import { _electron as electron } from "playwright"
 import { spawn, execFileSync } from "node:child_process"
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repository = path.resolve(kit, "../../../..")
+const demo = process.argv.includes("--demo")
+if (demo) assert.equal(process.platform, "darwin", "APP-07 requires macOS")
 const temporary = mkdtempSync(path.join(tmpdir(), "heisenberg-vault-ui-"))
 const autofillDirectory = process.env.HEISENBERG_TEST_AUTOFILL === "1"
   ? mkdtempSync("/tmp/heisenberg-fill-smoke-") : null
@@ -18,6 +20,7 @@ const python =
     ".venv",
     process.platform === "win32" ? "Scripts/python.exe" : "bin/python"
   )
+mkdirSync(path.join(temporary, "profile"), { mode: 0o700 })
 const entry = path.join(temporary, "launch.cjs")
 writeFileSync(
   entry,
@@ -36,7 +39,7 @@ delete env.ELECTRON_RUN_AS_NODE
 const requiredRiskWindows = env.AI07_POLICY_MODE === "multi-window"
   ? Number(env.AI07_REQUIRED_WINDOWS || "3") : 1
 let desktop, backend, autofill
-try {
+async function run() {
   const riskFixture = JSON.parse(
     execFileSync(
       python,
@@ -123,6 +126,7 @@ try {
     "UNAUTHORIZED_SESSION"
   )
   await button("Create user and enroll device").click()
+  await page.getByText(/Finish enrollment before quitting/).waitFor()
   await page.getByLabel("Display name", { exact: true }).fill("APP04 smoke")
   await button("Continue").click()
   await page
@@ -243,7 +247,11 @@ try {
     assert.ok(identity.length > 0)
     assert.equal(identity.includes("private_key"), false)
     assert.equal(identity.includes("app04-smoke-device"), false)
+    const firstSession = recoverySession
+    const firstOwner = sessionSnapshot(firstSession)[3]
+    const originalProcess = desktop.process()
     await desktop.close()
+    assert.equal(originalProcess.exitCode, 0, "Electron did not quit cleanly")
     desktop = await electron.launch({ args: [entry], env })
     page = await desktop.firstWindow()
     vault = vaultRegion()
@@ -252,12 +260,22 @@ try {
       (await page.evaluate(() => window.desktopVault.status())).code,
       "UNAUTHORIZED_SESSION"
     )
+    await page.getByText(/Saved simulator found/).waitFor()
+    await page.getByText("Authentication: SIGNED_OUT", { exact: true }).waitFor()
     recoverySession = await login()
+    assert.notEqual(recoverySession, firstSession)
+    assert.equal(sessionSnapshot(recoverySession)[3], firstOwner, "Account changed after restart")
+    assert.equal((await page.evaluate(() => window.desktopVault.list())).code, "VAULT_LOCKED")
     await status("Vault locked.")
     await unlock(master)
     await status("Vault unlocked.")
     await button("Reveal").click()
     await vault.getByText(updated, { exact: false }).waitFor()
+    const restored = await page.evaluate(() => window.desktopVault.list())
+    assert.equal(restored.ok, true)
+    assert.equal(restored.result.length, 1)
+    assert.equal(restored.result[0].record_id, summaries.result[0].record_id)
+    console.log("ACC-01 full restart, fresh login, same owner and encrypted entry passed.")
     assert.deepEqual(
       readdirSync(directory).filter((name) => name.endsWith(".json")),
       files
@@ -276,7 +294,7 @@ try {
             "from services.backend.app.models import Session",
             "with SessionLocal() as db:",
             "    session = db.get(Session, sys.argv[1])",
-            "    print(json.dumps([session.state, session.expires_at.isoformat(), session.last_reauth_at is not None]))",
+            "    print(json.dumps([session.state, session.expires_at.isoformat(), session.last_reauth_at is not None, session.user_id]))",
           ].join("\n"),
           id,
         ],
@@ -284,7 +302,7 @@ try {
       )
     )
   }
-  const [initialState, originalExpiry] = sessionSnapshot(recoverySession)
+  const [initialState, originalExpiry, , owner] = sessionSnapshot(recoverySession)
   assert.equal(initialState, "TRUSTED")
   await vault.getByText(notes, { exact: false }).waitFor()
   for (const window of [firstWindow, secondWindow]) {
@@ -333,46 +351,48 @@ try {
   )
   await button("Start verification").click()
   await button("Confirm simulated fingerprint").waitFor()
-  if (autofill) await autofill.checkLocked()
-  await button("Cancel verification").click()
-  await button("Confirm simulated fingerprint").waitFor({ state: "hidden" })
-  assert.equal(
-    (await page.evaluate(() => window.desktopVault.status())).code,
-    "UNAUTHORIZED_SESSION"
-  )
-  await button("Retry verification").click()
-  await button("Confirm simulated fingerprint").waitFor()
-  execFileSync(
-    python,
-    [
-      "-c",
+  if (!demo) {
+    if (autofill) await autofill.checkLocked()
+    await button("Cancel verification").click()
+    await button("Confirm simulated fingerprint").waitFor({ state: "hidden" })
+    assert.equal(
+      (await page.evaluate(() => window.desktopVault.status())).code,
+      "UNAUTHORIZED_SESSION"
+    )
+    await button("Retry verification").click()
+    await button("Confirm simulated fingerprint").waitFor()
+    execFileSync(
+      python,
       [
-        "import sys",
-        "from datetime import datetime, timedelta, timezone",
-        "from sqlalchemy import select",
-        "from services.backend.app.database.connection import SessionLocal",
-        "from services.backend.app.models import AuthChallenge",
-        "with SessionLocal.begin() as db:",
-        "    challenge = db.scalars(select(AuthChallenge).where(",
-        "        AuthChallenge.session_id == sys.argv[1], AuthChallenge.purpose == 'reauthentication',",
-        "        AuthChallenge.consumed_at.is_(None))).one()",
-        "    challenge.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)",
-      ].join("\n"),
-      recoverySession,
-    ],
-    { cwd: repository, env }
-  )
-  await button("Confirm simulated fingerprint").click()
-  await page
-    .getByRole("status")
-    .filter({ hasText: "The challenge expired" })
-    .waitFor()
-  assert.equal(sessionSnapshot(recoverySession)[0], "REAUTH_REQUIRED")
-  assert.equal(
-    (await page.evaluate(() => window.desktopVault.status())).code,
-    "UNAUTHORIZED_SESSION"
-  )
-  await button("Retry verification").click()
+        "-c",
+        [
+          "import sys",
+          "from datetime import datetime, timedelta, timezone",
+          "from sqlalchemy import select",
+          "from services.backend.app.database.connection import SessionLocal",
+          "from services.backend.app.models import AuthChallenge",
+          "with SessionLocal.begin() as db:",
+          "    challenge = db.scalars(select(AuthChallenge).where(",
+          "        AuthChallenge.session_id == sys.argv[1], AuthChallenge.purpose == 'reauthentication',",
+          "        AuthChallenge.consumed_at.is_(None))).one()",
+          "    challenge.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)",
+        ].join("\n"),
+        recoverySession,
+      ],
+      { cwd: repository, env }
+    )
+    await button("Confirm simulated fingerprint").click()
+    await page
+      .getByRole("status")
+      .filter({ hasText: "The challenge expired" })
+      .waitFor()
+    assert.equal(sessionSnapshot(recoverySession)[0], "REAUTH_REQUIRED")
+    assert.equal(
+      (await page.evaluate(() => window.desktopVault.status())).code,
+      "UNAUTHORIZED_SESSION"
+    )
+    await button("Retry verification").click()
+  }
   await button("Confirm simulated fingerprint").click()
   await page
     .getByRole("status")
@@ -382,6 +402,7 @@ try {
     "TRUSTED",
     originalExpiry,
     true,
+    owner,
   ])
   assert.equal(
     (await page.evaluate(() => window.desktopVault.list())).code,
@@ -409,6 +430,11 @@ try {
     (await page.evaluate(() => window.desktopVault.status())).code,
     "UNAUTHORIZED_SESSION"
   )
+  if (demo) {
+    assert.deepEqual(errors, [])
+    console.log("APP-07 synthetic risk, fresh fingerprint reauthentication, vault unlock and sign-out passed.")
+    return
+  }
   const riskSessionId = await login()
   await status("Vault locked.")
   await unlock(master)
@@ -546,19 +572,18 @@ try {
   console.log(
     "APP-04 Electron vault create, unlock, CRUD, encrypted storage, lock and logout passed."
   )
+}
+
+try {
+  await run()
 } finally {
   await autofill?.close()
   await desktop?.close()
-  backend?.kill()
+  if (backend?.pid && backend.exitCode === null && backend.signalCode === null) {
+    const stopped = new Promise((resolve) => backend.once("exit", resolve))
+    backend.kill()
+    await stopped
+  }
   if (autofillDirectory) rmSync(autofillDirectory, { recursive: true, force: true })
-  for (const name of [
-    "profile",
-    "backend.db",
-    "backend.db-journal",
-    "backend.db-wal",
-    "backend.db-shm",
-    "launch.cjs",
-    "calibration.json",
-  ])
-    rmSync(path.join(temporary, name), { recursive: true, force: true })
+  rmSync(temporary, { recursive: true, force: true })
 }

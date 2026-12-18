@@ -69,6 +69,24 @@ class EnrollmentBridge {
     if (this.unpersisted && command !== "complete")
       return { error: "DEVICE_IDENTITY_SAVE_FAILED", retryable: true }
 
+    // Status must not start a worker, decrypt a key or imply authorization.
+    if (command === "auth_status" && !this.child) {
+      try {
+        const saved = await this.identityStore.exists()
+        return {
+          schema_version: 1,
+          state: "SIGNED_OUT",
+          authenticated: false,
+          reason: saved ? "DEVICE_SAVED" : "RE_ENROLLMENT_REQUIRED",
+          device_ready: false,
+          expires_at: null,
+          mode: "simulator",
+        }
+      } catch {
+        return { error: "DEVICE_IDENTITY_UNREADABLE", retryable: false }
+      }
+    }
+
     const restore = !this.child && ["auth_begin", "live_login"].includes(command)
     if (!restore && !["register", "complete"].includes(command))
       return this.request(command, data)

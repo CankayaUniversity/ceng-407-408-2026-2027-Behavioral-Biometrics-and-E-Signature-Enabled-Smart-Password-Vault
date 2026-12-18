@@ -95,7 +95,9 @@ export function LoginPage({
         <p>
           {auth.device_ready
             ? "Enrolled simulator ready."
-            : "No enrolled simulator is available."}
+            : auth.reason === "DEVICE_SAVED"
+              ? "Saved simulator found. Choose Begin sign-in to restore it."
+              : "No simulator loaded."}
         </p>
         {auth.expires_at && (
           <p>
@@ -158,9 +160,9 @@ export function LoginPage({
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        Demo navigation creates no session. Simulator keys stay in memory;
-        restarting or cancelling device enrollment requires enrollment again.
-        Failed attempts cannot open the dashboard.
+        After restarting on macOS or Windows, use Begin sign-in with your
+        saved simulator. Linux requires a new enrollment after exit.
+        Demo Preview cannot authorize access to your vault.
       </p>
     </section>
   )

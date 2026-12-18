@@ -20,6 +20,12 @@ Simulator scans are explicitly labeled; no physical fingerprint sensor is used.
 APP-04 provides local password vault operations after login. See the
 [APP-03 guide](../../docs/app-03-desktop-login.md) for setup, tests and limits.
 
+## APP-07 / ACC-01 rehearsal
+
+On macOS run `bash scripts/demo-rehearsal.sh` from the repository root.
+See the [demo script](../../docs/demo-script.md) for the walk and recovery
+steps and the [rehearsal log](../../docs/results/demo-rehearsal.md) for results.
+
 ## Architecture Decision
 
 React and Electron replace the original Qt desktop UI proposal so

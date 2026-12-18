@@ -131,3 +131,20 @@ test("failed identity save blocks login and can retry without registering again"
   assert.deepEqual(await bridge.call("complete"), { error: null, snapshot: { paired: true } })
   assert.deepEqual(commands, ["complete", "export_device_identity", "complete", "export_device_identity"])
 })
+
+test("cold status distinguishes saved, missing and unreadable devices without signing in", async () => {
+  for (const saved of [false, true]) {
+    const bridge = new EnrollmentBridge(null, { exists: async () => saved })
+    const status = await bridge.call("auth_status")
+    assert.equal(status.reason, saved ? "DEVICE_SAVED" : "RE_ENROLLMENT_REQUIRED")
+    assert.equal(status.state, "SIGNED_OUT")
+    assert.equal(status.device_ready, false)
+    assert.equal(status.authenticated, false)
+    assert.equal(bridge.child, null)
+  }
+  const bridge = new EnrollmentBridge(null, {
+    exists: async () => { throw new Error("Storage unavailable") },
+  })
+  assert.equal((await bridge.call("auth_status")).error, "DEVICE_IDENTITY_UNREADABLE")
+  assert.equal(bridge.child, null)
+})

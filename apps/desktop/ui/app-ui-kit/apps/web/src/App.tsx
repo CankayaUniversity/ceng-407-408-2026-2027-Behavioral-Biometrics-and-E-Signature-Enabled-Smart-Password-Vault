@@ -107,7 +107,11 @@ export function App() {
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">Device</span>
             <StatusBadge tone={auth.device_ready ? "success" : "neutral"}>
-              {auth.device_ready ? "Simulator enrolled" : "Not enrolled"}
+              {auth.device_ready
+                ? "Simulator enrolled"
+                : auth.reason === "DEVICE_SAVED"
+                  ? "Simulator saved"
+                  : "Not loaded"}
             </StatusBadge>
           </div>
           <p className="text-[11px] leading-4 text-muted-foreground">
