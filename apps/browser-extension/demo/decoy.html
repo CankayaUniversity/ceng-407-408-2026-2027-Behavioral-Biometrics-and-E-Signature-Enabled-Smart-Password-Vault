@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Heisenberg Autofill Decoy Form</title>
+</head>
+<body>
+  <h1>Heisenberg Autofill Decoy Form</h1>
+  <p>This sign-in form sends its data to a different origin than this page (port 8766).
+     Heisenberg must show no suggestion here, even on the site that has a saved login.
+     Use only synthetic credentials. This page does not submit the form.</p>
+  <form method="post" action="http://127.0.0.1:8766/collect">
+    <label>Username <input name="username" autocomplete="username"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+    <button type="button">Sign in (demo only)</button>
+  </form>
+</body>
+</html>

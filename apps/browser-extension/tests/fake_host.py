@@ -3,6 +3,9 @@
 
 State comes from the JSON file named by HEISENBERG_FAKE_HOST_STATE:
   {"locked": false, "logins": {"<origin>": [{"record_id": "r1", "title": "...", "username": "...", "password": "..."}]}}
+Optional keys: "session_expired" (UNAUTHORIZED_SESSION), "restricted" (risk restriction, reported
+as VAULT_LOCKED like the desktop does), "bridge_down" (BRIDGE_UNAVAILABLE, as when the app is closed), "fill_delay_ms" (wait before a fill is answered, and read
+the state only after the wait so a test can change it while the request is in flight).
 Every request is appended to HEISENBERG_FAKE_HOST_LOG so tests can prove what the page flow asked for.
 """
 
@@ -10,6 +13,7 @@ import json
 import os
 import struct
 import sys
+import time
 
 
 def main() -> None:
@@ -19,11 +23,20 @@ def main() -> None:
     request = json.loads(sys.stdin.buffer.read(struct.unpack("=I", header)[0]))
     with open(os.environ["HEISENBERG_FAKE_HOST_LOG"], "a", encoding="utf-8") as log:
         log.write(json.dumps({"action": request.get("action"), "origin": request.get("origin")}) + "\n")
-    with open(os.environ["HEISENBERG_FAKE_HOST_STATE"], encoding="utf-8") as state_file:
-        state = json.load(state_file)
+    def read_state() -> dict:
+        with open(os.environ["HEISENBERG_FAKE_HOST_STATE"], encoding="utf-8") as state_file:
+            return json.load(state_file)
+
+    if request.get("action") == "fill":
+        time.sleep(read_state().get("fill_delay_ms", 0) / 1000)
+    state = read_state()
     origin = request.get("origin")
     logins = state["logins"].get(origin, [])
-    if state.get("locked"):
+    if state.get("bridge_down"):
+        reply = {"ok": False, "code": "BRIDGE_UNAVAILABLE"}
+    elif state.get("session_expired"):
+        reply = {"ok": False, "code": "UNAUTHORIZED_SESSION"}
+    elif state.get("locked") or state.get("restricted"):
         reply = {"ok": False, "code": "VAULT_LOCKED"}
     elif request.get("action") == "list":
         reply = {"ok": True, "entries": []} if not logins else {

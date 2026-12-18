@@ -27,32 +27,38 @@ leaves submission to the user.
 
 ## Install for a local demo
 
+The step-by-step test with expected results is in [TESTING.md](TESTING.md).
+
 1. Build and start Heisenberg Electron and its backend as described in
    [the desktop guide](../desktop/README.md).
-2. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, and
-   use **Load unpacked** with the `chromium` directory next to this document.
-   Copy the **Heisenberg Vault Autofill** extension ID shown by that browser.
-3. From the repository root, register the local host. For Edge, replace
-   `chrome` with `edge` and use the ID shown in Edge.
+2. Register the local host for every Chrome or Edge profile you have. The
+   extension ID is fixed because the manifest pins a public key, so no ID needs
+   copying.
 
    ```sh
-   python3 apps/browser-extension/install_host.py chrome EXTENSION_ID
+   python3 apps/browser-extension/install_host.py
    ```
 
-   The installer writes the executable and that browser's user-level host
-   manifest. Re-run it with the new ID if the unpacked extension is moved.
-
-4. Start the included test page from the repository root.
+   `install_host.py chrome` or `edge` picks one browser. Pass an extension ID as
+   a second argument only for a copy of the extension that has another key.
+   `--check` reports what is registered and whether the desktop app answers.
+   `--uninstall` removes the registration. The installer writes the executable and
+   the user-level host manifest.
+3. Open `chrome://extensions` or `edge://extensions`, enable Developer mode, and
+   use **Load unpacked** with the `chromium` directory next to this document.
+4. Start the demo sites from the repository root. They serve the same pages on
+   two origins, the second one with no saved login.
 
    ```sh
-   python3 -m http.server 8765 --bind 127.0.0.1 --directory apps/browser-extension/demo
+   python3 apps/browser-extension/demo/serve.py
    ```
 
 5. Sign in and open **Vault** in Heisenberg. Save a synthetic username and password
    with **Website** set to `http://127.0.0.1:8765/`, and keep the vault unlocked.
-   Open that address in the browser, click **Heisenberg Vault Autofill**, and select
-   the saved login. Both fields should fill. Lock the vault to confirm the
-   extension rejects another attempt after reloading the test page.
+   Open that address in the browser and click the username field, or use the
+   toolbar popup. Both fields should fill. Lock the vault to confirm the
+   extension refuses another attempt. `http://127.0.0.1:8765/decoy.html` and the
+   `8766` origin must show no suggestion.
 
 ## Supported forms and security
 
@@ -98,7 +104,9 @@ hidden password field, cross-origin form action, iframe, locked vault, expired
 credential and the toolbar flow.
 
 In `apps/desktop/ui/app-ui-kit`, run `npm run test:autofill` for the local host
-and origin/selection tests. With Playwright Chromium and the backend Python
+and origin/selection tests, including expiry, restriction and lock handling.
+`npm run test:autofill:browser` runs the browser tests against a disposable host.
+`python3 -m pytest tests/unit/test_browser_extension_install.py` tests the installer. With Playwright Chromium and the backend Python
 requirements installed, run `HEISENBERG_TEST_AUTOFILL=1 npm run test:vault:desktop`
 after the web build. The smoke test uses a separate browser profile, host
 registration, socket, backend database and vault. Set `HEISENBERG_LOCAL_BACKEND_PORT`
