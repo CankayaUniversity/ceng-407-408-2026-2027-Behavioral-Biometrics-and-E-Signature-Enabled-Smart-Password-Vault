@@ -72,3 +72,19 @@ Base `af9e4352a70ef0ed9940b8d22246fb62dd6d6f4d` · tracked UI patch SHA-256 `6f1
 - Electron walk 2 (restart, account, vault, risk, reauth, sign-out) — PASS
 
 **PASS — two consecutive isolated Electron walks.**
+
+### 2026-12-18 15:32:49 UTC · macOS 27.3 (arm64)
+
+Base `745cf0066ec9dd026ef989b4e4dea441221baf36` · tracked UI patch SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` · Python 3.14.5 · Node v24.18.0 · npm 11.16.0
+
+- Fresh virtual environment — PASS
+- Python dependencies — PASS
+- Desktop service continuity — PASS
+- Locked npm install — PASS
+- Electron executable — PASS
+- Web build — PASS
+- Device regression tests — PASS
+- Electron walk 1 (restart, account, vault, risk, reauth, sign-out) — PASS
+- Electron walk 2 (restart, account, vault, risk, reauth, sign-out) — PASS
+
+**PASS — two consecutive isolated Electron walks.**
