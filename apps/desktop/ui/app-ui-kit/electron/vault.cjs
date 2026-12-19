@@ -370,6 +370,7 @@ class VaultBridge {
         [
           "UNAUTHORIZED_SESSION",
           "INTEGRITY_FAILURE",
+          "STORAGE_FAILURE",
           "INTERNAL_ERROR",
         ].includes(result.code)
       )

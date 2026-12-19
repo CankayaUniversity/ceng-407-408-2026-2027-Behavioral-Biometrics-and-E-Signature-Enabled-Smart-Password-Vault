@@ -52,6 +52,21 @@ const trustedBinding = {
   last_reauth_at: null,
 }
 
+test("storage failure retires the worker and invalidates displayed data", async () => {
+  const bridge = existingBridge(async () => trustedBinding)
+  const invalidations = []
+  bridge.onInvalidated = (code) => invalidations.push(code)
+  bridge.exchange = async () => ({ ok: false, code: "STORAGE_FAILURE" })
+
+  assert.deepEqual(await bridge.call("list"), {
+    ok: false,
+    code: "STORAGE_FAILURE",
+  })
+  assert.equal(bridge.child, null)
+  assert.equal(bridge.boundSession, null)
+  assert.deepEqual(invalidations, ["STORAGE_FAILURE"])
+})
+
 function existingBridge(readBinding, isRestricted) {
   const bridge = new VaultBridge(
     null,

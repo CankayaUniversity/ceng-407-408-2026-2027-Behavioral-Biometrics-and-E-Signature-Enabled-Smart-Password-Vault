@@ -46,4 +46,6 @@ jobs:
           tests/integration/security/test_vault_lifecycle_integration.py
           tests/integration/security/test_vault_backend_authority_integration.py
           tests/integration/security/test_vault_adapter.py
+          tests/integration/security/test_sec09_vault.py
+          tests/integration/security/test_vlt07_vault.py
           -q

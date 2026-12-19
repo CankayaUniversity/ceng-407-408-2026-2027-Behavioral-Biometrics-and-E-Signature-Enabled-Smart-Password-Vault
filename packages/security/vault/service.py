@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -31,6 +32,12 @@ class VaultLockedError(RuntimeError):
 
 class VaultFormatError(ValueError):
     """The stored vault has invalid or unsupported metadata."""
+
+
+def _snapshot_id(vault: dict) -> bytes:
+    """Compare parsed v1 data during one unlock. This value is never persisted."""
+    encoded = json.dumps(vault, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return sha256(encoded.encode("ascii")).digest()
 
 
 def _aad(vault_id: str, version: int, kdf: dict) -> bytes:
@@ -102,6 +109,7 @@ class VaultService:
         self._kdf_limits.validate(self._config)
         self._dek: bytes | None = None
         self._header: dict | None = None
+        self._snapshot: bytes | None = None
 
     def create_vault(self, master_password: str) -> UUID:
         self.lock_vault()
@@ -163,6 +171,11 @@ class VaultService:
             if isinstance(exc, DecryptionError):
                 raise
             raise VaultFormatError("Invalid vault metadata") from exc
+        # A cooperating writer can commit while the master key is being derived.
+        snapshot = _snapshot_id(vault)
+        if _snapshot_id(self._storage.read()) != snapshot:
+            raise VaultFormatError("Vault changed during unlock")
+        self._snapshot = snapshot
         self._dek = dek
         self._header = {k: vault[k] for k in ("format_version", "vault_id", "kdf", "key_envelope")}
 
@@ -170,8 +183,9 @@ class VaultService:
         """Best-effort key reference cleanup; Python cannot guarantee zeroization."""
         self._dek = None
         self._header = None
+        self._snapshot = None
 
-    def _load_records(self) -> tuple[dict, UUID, list[CredentialItem]]:
+    def _load_records(self, *, for_write: bool = False) -> tuple[dict, UUID, list[CredentialItem]]:
         if self._dek is None or self._header is None:
             raise VaultLockedError("Vault must be unlocked")
         try:
@@ -192,19 +206,37 @@ class VaultService:
                     raise VaultFormatError("Duplicate record ID")
                 seen.add(item.record_id)
                 items.append(item)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, DecryptionError):
-            # Includes malformed JSON, invalid AEAD lengths, and storage read failures.
-            # Never leave an unlocked DEK available after integrity/read failure.
+            # Preserve specific record validation errors. Even a valid replacement
+            # must not silently change the records used by an open client.
+            if _snapshot_id(vault) != self._snapshot:
+                raise VaultFormatError("Vault changed outside this unlock")
+            # Writers compare again under the storage lock. Readers need their
+            # own final check if a different worker committed during decryption.
+            if not for_write and self._storage.read() != vault:
+                raise VaultFormatError("Vault changed during read")
+        except Exception:
+            # Also covers platform-specific errors raised by the Windows file API.
             self.lock_vault()
             raise
         return vault, vault_id, items
 
+    def _commit_records(self, vault: dict, updated: dict) -> None:
+        try:
+            snapshot = _snapshot_id(updated)
+            self._storage.update(vault, updated)
+        except Exception:
+            # Replacement may already have happened. Do not retry or roll back
+            # from memory. Require a fresh unlock of the actual file instead.
+            self.lock_vault()
+            raise
+        self._snapshot = snapshot
+
     def add_credential(self, data: CredentialCreate) -> UUID:
-        vault, vault_id, _ = self._load_records()
+        vault, vault_id, _ = self._load_records(for_write=True)
         record_id = uuid4()
         record = encrypt_credential(self._dek, vault_id, record_id, data)
         updated = {**vault, "records": [*vault["records"], record]}
-        self._storage.update(vault, updated)
+        self._commit_records(vault, updated)
         return record_id
 
     def get_credential(self, record_id: UUID) -> CredentialItem:
@@ -215,7 +247,7 @@ class VaultService:
         raise KeyError("Credential not found")
 
     def update_credential(self, record_id: UUID, data: CredentialUpdate) -> None:
-        vault, vault_id, items = self._load_records()
+        vault, vault_id, items = self._load_records(for_write=True)
         if not any(item.record_id == record_id for item in items):
             raise KeyError("Credential not found")
         replacement = encrypt_credential(self._dek, vault_id, record_id, data)
@@ -223,17 +255,17 @@ class VaultService:
             replacement if UUID(record["record_id"]) == record_id else record
             for record in vault["records"]
         ]}
-        self._storage.update(vault, updated)
+        self._commit_records(vault, updated)
 
     def delete_credential(self, record_id: UUID) -> None:
-        vault, _, items = self._load_records()
+        vault, _, items = self._load_records(for_write=True)
         if not any(item.record_id == record_id for item in items):
             raise KeyError("Credential not found")
         updated = {**vault, "records": [
             record for record in vault["records"]
             if UUID(record["record_id"]) != record_id
         ]}
-        self._storage.update(vault, updated)
+        self._commit_records(vault, updated)
 
     def list_credentials(self) -> list[CredentialSummary]:
         _, _, items = self._load_records()

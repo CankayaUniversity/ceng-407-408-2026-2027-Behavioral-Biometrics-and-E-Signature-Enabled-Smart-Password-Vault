@@ -73,11 +73,12 @@ class AuthorizedVault:
         with self._gate:
             if not self._created:
                 return VaultState.NOT_CREATED
-            if self._backend.is_unlocked and self._is_allowed():
-                return VaultState.UNLOCKED
-            if self._backend.is_unlocked:
-                self._backend.lock_vault()
-            return VaultState.LOCKED
+            if not self._backend.is_unlocked:
+                return VaultState.LOCKED
+            try:
+                return self.protected_status()
+            except SessionNotAuthorized:
+                return VaultState.LOCKED
 
     def _is_allowed(self) -> bool:
         try:
@@ -95,7 +96,7 @@ class AuthorizedVault:
                 generation = self._session_generation()
                 hash(generation)
         except Exception as exc:
-            self._backend.lock_vault()
+            self.lock_vault()
             raise SessionNotAuthorized("Cannot verify session identity") from exc
         # A logout can advance the epoch while the remote generation check waits.
         with self._epoch_gate:
@@ -110,7 +111,7 @@ class AuthorizedVault:
         # If the session was logged out and logged in during an operation,
         # a boolean-only check would incorrectly accept the new session.
         if not self._is_allowed() or self._checkpoint() != expected:
-            self._backend.lock_vault()
+            self.lock_vault()
             raise SessionNotAuthorized("Session changed or no longer permits vault access")
 
     def _invalidate_pending(self) -> None:
@@ -124,7 +125,7 @@ class AuthorizedVault:
 
     def _authorize(self) -> None:
         if not self._is_allowed():
-            self._backend.lock_vault()
+            self.lock_vault()
             raise SessionNotAuthorized("A permitted session is required")
 
     def _protected(self, operation: Callable[[], T]) -> T:
@@ -139,8 +140,8 @@ class AuthorizedVault:
             try:
                 result = operation()
             except BaseException:
-                if not self._is_allowed():
-                    self._backend.lock_vault()
+                if not self._backend.is_unlocked or not self._is_allowed():
+                    self.lock_vault()
                 raise
             # Do not expose delayed decrypted results after revocation.
             self._authorize_checkpoint(checkpoint)
@@ -163,7 +164,13 @@ class AuthorizedVault:
         with self._gate:
             self._authorize()
             checkpoint = self._checkpoint()
-            vault_id = self._backend.create_vault(master_password)
+            try:
+                vault_id = self._backend.create_vault(master_password)
+            except FileExistsError:
+                # Another worker may have created the file since startup.
+                self._created = True
+                self.lock_vault()
+                raise
             self._created = True
             self._authorize_checkpoint(checkpoint)
             return vault_id
@@ -175,10 +182,11 @@ class AuthorizedVault:
             try:
                 self._backend.unlock_vault(master_password)
             except BaseException:
-                self._backend.lock_vault()
+                self.lock_vault()
                 raise
             # KDF may take time. A new login must not revive the old attempt.
             self._authorize_checkpoint(checkpoint)
+            self._created = True
             self._unlock_checkpoint = checkpoint
 
     def lock_vault(self) -> None:
