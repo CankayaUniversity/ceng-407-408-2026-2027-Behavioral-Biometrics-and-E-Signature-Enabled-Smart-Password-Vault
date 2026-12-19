@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kampüs Posta · Giriş</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body class="login">
+  <main class="shell">
+    <section class="hero" aria-hidden="true">
+      <div class="brand"><span class="mark">K</span> Kampüs Posta</div>
+      <h2>Kampüs yazışmaların tek yerde.</h2>
+      <p>Duyurular, ders yazışmaları ve belge talepleri güvenle gelen kutunda.</p>
+      <ul>
+        <li>Akademik ve idari yazışmalar</li>
+        <li>Ek dosyalar ve takvim davetleri</li>
+        <li>Güvenli oturum, kapanırsa yeniden doğrulama</li>
+      </ul>
+    </section>
+    <section class="panel">
+      <div class="brand small"><span class="mark">K</span> Kampüs Posta</div>
+      <h1>Giriş yap</h1>
+      <p class="sub">Kurumsal posta hesabınla devam et.</p>
+      {{notice}}
+      <form method="post" action="/login">
+        <label for="username">Kullanıcı adı</label>
+        <input id="username" name="username" autocomplete="username" required>
+        <label for="password">Parola</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Giriş yap</button>
+      </form>
+      <p class="demo">Demo ortamı · yalnızca sahte veri</p>
+    </section>
+  </main>
+</body>
+</html>
