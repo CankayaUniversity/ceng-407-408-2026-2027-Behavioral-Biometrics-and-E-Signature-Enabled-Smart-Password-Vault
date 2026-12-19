@@ -45,9 +45,9 @@ for creation and atomic updates, non-private ACLs and reparse points.
 The Windows run reported no skips in that module.
 
 The Windows autofill run skipped `native messaging framing reaches the
-desktop through a private socket`. The output supplied no reason. This
-transport remains unverified by that run. No macOS or hosted CI result
-is attributed to this candidate.
+desktop through a private socket`. SEC-13 confirmed that the test explicitly
+skips `process.platform === "win32"`. This transport remains unverified
+by that run. No macOS or hosted CI result is attributed to this candidate.
 
 ## Evidence by boundary
 
@@ -206,7 +206,6 @@ node --test apps/desktop/ui/app-ui-kit/tests/vault.test.cjs
   do not simulate a power cut. Locking cannot recall a previously delivered
   secret. The [desktop trust model](decisions/ADR-0007-vault-security-architecture.md)
   assumes a trusted host and provides no hardware biometric assurance.
-- SEC-13 should compare the final SHA with this candidate, review BE-19
-  integration evidence, confirm the [SEC-08 review items](SEC-08_CROSS_MODULE_SECURITY_REVIEW.md#findings-and-decisions)
-  and record independent reviewer decisions. Live backend, graphical desktop,
-  browser and mobile verification require separate evidence.
+- The [SEC-13 review](SEC-13_CRYPTOGRAPHIC_INTEGRATION_REVIEW.md) tracks the final SHA, BE-19
+  integration evidence, [SEC-08 review items](SEC-08_CROSS_MODULE_SECURITY_REVIEW.md#findings-and-decisions)
+  and independent reviewer decisions. Its additional runs have separate scopes.
