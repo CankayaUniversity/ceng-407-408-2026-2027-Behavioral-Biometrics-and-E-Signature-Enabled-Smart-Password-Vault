@@ -82,6 +82,36 @@ loading or reloading the extension. Do not submit forms.
 A wrong result in any row is a bug. Write down the row, what you saw, and the
 last lines of the backend log.
 
+## 4b. Demo portals (sign-in and takeover demo)
+
+Three fictional portals for the presentation scenario: a campus mail
+(`Kampüs Posta`), a student portal (`Webonline`) and a database admin panel
+(`SQL Yönetim Paneli`). Each is its own origin with a real login and a session
+cookie. All data is synthetic and nothing leaves this machine.
+
+```sh
+python3 apps/browser-extension/demo/serve_portals.py
+```
+
+The script prints the three addresses and the username for each. The synthetic
+username and password of each portal are in
+`apps/browser-extension/demo/portal_accounts.json`. The script never prints
+them.
+Save one vault entry per portal in Heisenberg, with **Website** set to the
+printed address (for example `http://127.0.0.1:8771`). Use `serve_portals.py
+PORT1 PORT2 PORT3` if a port is taken, and save the entries with the matching
+addresses.
+
+| # | Do | Expect |
+|---|---|---|
+| P1 | Open each portal and click **Username**. | The list shows that portal's entry. |
+| P2 | Choose it with the arrow keys and Enter, then press **Giriş yap** (**Bağlan** on SQL). | Both fields fill. The portal opens and shows `Oturum açık`. |
+| P3 | Click **Çıkış**. | You land on the login page with `Çıkış yaptınız`. |
+| P4 | Sign in again, then delete the portal's session cookie in the browser developer tools. | Within about 2 seconds the page shows `Oturum sonlandırıldı` and returns to the login page with a notice. |
+
+Open sessions check themselves every 2 seconds, so a session that is ended from
+outside is visible at once. This is what the risk response will use later.
+
 ## 5. When something does not work
 
 | You see | Try |

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Webonline · Öğrenci girişi</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body class="login">
+  <main class="shell">
+    <section class="card">
+      <div class="brand"><span class="mark">W</span> Webonline</div>
+      <h1>Öğrenci girişi</h1>
+      <p class="sub">Ders kaydı, not durumu ve belge talepleri için öğrenci numaranla giriş yap.</p>
+      {{notice}}
+      <form method="post" action="/login">
+        <label for="username">Öğrenci numarası</label>
+        <input id="username" name="username" autocomplete="username" inputmode="numeric" required>
+        <label for="password">Parola</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Giriş yap</button>
+      </form>
+      <p class="demo">Demo ortamı · yalnızca sahte veri</p>
+    </section>
+    <aside class="side" aria-hidden="true">
+      <div class="bubble b1"></div><div class="bubble b2"></div>
+      <h2>Dönem işlerin bir arada</h2>
+      <ul>
+        <li><b>Ders kaydı</b><span>Kontenjan ve danışman onayı</span></li>
+        <li><b>Not durumu</b><span>Vize, final ve ağırlıklı ortalama</span></li>
+        <li><b>Belgeler</b><span>Öğrenci belgesi ve transkript</span></li>
+      </ul>
+    </aside>
+  </main>
+</body>
+</html>

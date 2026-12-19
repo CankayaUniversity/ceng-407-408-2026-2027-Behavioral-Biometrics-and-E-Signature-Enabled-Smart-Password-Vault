@@ -59,6 +59,9 @@ The step-by-step test with expected results is in [TESTING.md](TESTING.md).
    toolbar popup. Both fields should fill. Lock the vault to confirm the
    extension refuses another attempt. `http://127.0.0.1:8765/decoy.html` and the
    `8766` origin must show no suggestion.
+6. For the presentation, `python3 apps/browser-extension/demo/serve_portals.py`
+   starts three fictional portals (mail, student portal, SQL panel) with real
+   login sessions. `TESTING.md` section 4b lists the checks.
 
 ## Supported forms and security
 
