@@ -9,6 +9,7 @@ from packages.behavioral_ai.evaluation.experiment import run_experiment
 from packages.behavioral_ai.evaluation.inputs import prepare_keyrecs, synthetic_inputs
 from packages.behavioral_ai.evaluation.latency import verification_latency
 from packages.behavioral_ai.evaluation.reporting import build_report, session_digest
+from packages.behavioral_ai.evaluation.variations import analyze_variations, print_variations
 from packages.behavioral_ai.training.sessions import load_sessions
 from packages.behavioral_ai.training.splits import split_sessions
 
@@ -38,6 +39,9 @@ def main(argv=None):
     parser.add_argument("--split", type=Path, help="Required with --sessions only.")
     parser.add_argument("--output", type=Path, help="Save a new local JSON report.")
     parser.add_argument("--latency", action="store_true", help="Print verification timings.")
+    parser.add_argument(
+        "--variations", action="store_true", help="Run AI-09 offline typing variations."
+    )
     args = parser.parse_args(argv)
     if bool(args.sessions) != bool(args.split):
         parser.error("--sessions and --split must be used together.")
@@ -74,6 +78,8 @@ def main(argv=None):
                 "rejected_rows": rejected,
                 "excluded_recordings": excluded,
             }
+        if args.variations:
+            report["variations"] = analyze_variations(sessions, result)
         if args.latency:
             latency = verification_latency(sessions, result)
         if args.output:
@@ -109,6 +115,8 @@ def main(argv=None):
     if args.latency:
         print(f"Verification latency ({latency['windows']} windows): "
               f"median {latency['median_ms']:.4f} ms, p95 {latency['p95_ms']:.4f} ms")
+    if args.variations:
+        print_variations(report["variations"])
     return 0
 
 
