@@ -35,7 +35,7 @@ The date above applies to each accepted or rejected choice.
 |---|---|---|
 | Trusted desktop account, host processes and local browser bridge | Accepted as an MVP assumption | Treat malicious local processes and a compromised host as outside the assurance boundary. The simulator provides no hardware or physical biometric assurance. |
 | Guaranteed memory wiping, power-loss durability on every OS or protection from valid-file rollback and deletion | Rejected | File authentication and stale-writer checks provide no independent record of the newest valid local file. A sync revision check has a separate scope. |
-| Automatic backups or reset-based decryption | Rejected for v1 | No new backup, escrow or recovery mechanism. Restoring session access, resetting an account or registering another device cannot replace the original master password and needed vault data. SEC-12 covers recovery design only. |
+| Automatic backups or reset-based decryption | Rejected for v1 | No new backup, escrow or recovery mechanism. Restoring session access, resetting an account or registering another device cannot replace the original master password and needed vault data. [SEC-12](../key-management-and-recovery.md) covers recovery design only. |
 
 ## Review record
 

@@ -63,7 +63,7 @@ The version floor permits different installations to resolve different releases.
   requires nonce uniqueness under a key. Random sampling does not prove uniqueness.
 - [Envelope AAD](../packages/security/vault/service.py) includes `algorithm`,
   `format_version`, the full `kdf` object and the stored `vault_id`.
-  [Record AAD](../packages/security/vault/credential.py) includes `algorithm`,
+  [Record AAD](../packages/security/vault/credential.py) contains only
   `vault_id`, `record_id` and `version` with UUIDs rendered by `str(UUID)`.
   Both use `json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")`.
 - Unlock validates the envelope. The service checks all records before a
