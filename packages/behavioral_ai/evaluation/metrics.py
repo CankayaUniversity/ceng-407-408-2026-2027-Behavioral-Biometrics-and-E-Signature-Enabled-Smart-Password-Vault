@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass
+from itertools import groupby
 
 
 @dataclass(frozen=True)
@@ -91,3 +92,44 @@ def summarize_trials(trials, *, threshold):
         unknown_trials=unknown,
         unknown_false_acceptances=unknown_false_acceptances,
     )
+
+
+def error_curve(trials):
+    """Yield (threshold, FAR, FRR) for all distinct distances, including ties.
+
+    None is the conceptual reject-all endpoint, even when distances include
+    zero. It is never used as a calibration candidate.
+    """
+    ordered = sorted(trials, key=lambda trial: trial.distance)
+    if not ordered:
+        return
+    counts = summarize_trials(ordered, threshold=0.0)
+    if not counts.genuine_trials or not counts.impostor_trials:
+        return
+
+    yield None, 0.0, 1.0
+    false_accepts = 0
+    false_rejects = counts.genuine_trials
+    for distance, tied in groupby(ordered, key=lambda trial: trial.distance):
+        for trial in tied:
+            if trial.is_genuine:
+                false_rejects -= 1
+            else:
+                false_accepts += 1
+        yield (
+            distance,
+            false_accepts / counts.impostor_trials,
+            false_rejects / counts.genuine_trials,
+        )
+
+
+def equal_error_rate(trials):
+    """Interpolate the FAR = FRR crossing. Never select a live threshold."""
+    previous_far, previous_gap = 0.0, -1.0
+    for _, far, frr in error_curve(trials):
+        gap = far - frr
+        if gap >= 0:
+            weight = -previous_gap / (gap - previous_gap)
+            return previous_far + weight * (far - previous_far)
+        previous_far, previous_gap = far, gap
+    return None

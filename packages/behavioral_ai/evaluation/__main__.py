@@ -4,8 +4,11 @@ import argparse
 import json
 from pathlib import Path
 
+from packages.behavioral_ai.datasets.keyrecs import load_free_text
 from packages.behavioral_ai.evaluation.experiment import run_experiment
-from packages.behavioral_ai.evaluation.reporting import build_report
+from packages.behavioral_ai.evaluation.inputs import prepare_keyrecs, synthetic_inputs
+from packages.behavioral_ai.evaluation.latency import verification_latency
+from packages.behavioral_ai.evaluation.reporting import build_report, session_digest
 from packages.behavioral_ai.training.sessions import load_sessions
 from packages.behavioral_ai.training.splits import split_sessions
 
@@ -28,62 +31,84 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Train and evaluate using separate recording sessions."
     )
-    parser.add_argument(
-        "--sessions",
-        required=True,
-        type=Path,
-        help="Directory containing session JSON files.",
-    )
-    parser.add_argument(
-        "--split",
-        required=True,
-        type=Path,
-        help="JSON file assigning sessions to training, development, and test.",
-    )
-    parser.add_argument(
-        "--output",
-        required=True,
-        type=Path,
-        help="New JSON report path. Existing files are not overwritten.",
-    )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--sessions", type=Path, help="Local JSON session directory.")
+    source.add_argument("--synthetic", action="store_true", help="Run playback checks.")
+    source.add_argument("--keyrecs", type=Path, help="Local KeyRecs free-text CSV.")
+    parser.add_argument("--split", type=Path, help="Required with --sessions only.")
+    parser.add_argument("--output", type=Path, help="Save a new local JSON report.")
+    parser.add_argument("--latency", action="store_true", help="Print verification timings.")
     args = parser.parse_args(argv)
+    if bool(args.sessions) != bool(args.split):
+        parser.error("--sessions and --split must be used together.")
 
     try:
-        if args.output.parent.resolve() == args.sessions.resolve():
-            raise ValueError(
-                "Store the report outside the session input directory."
-            )
+        if args.synthetic:
+            sessions, split = synthetic_inputs()
+            source_name = "synthetic-playback-v1"
+        elif args.keyrecs:
+            recordings, rejected = load_free_text(args.keyrecs)
+            sessions, split, excluded = prepare_keyrecs(recordings)
+            source_name = "keyrecs-free-v2"
+            print(f"Rejected CSV rows: {rejected}")
+            print(f"Excluded recordings: {len(excluded)}/{len(recordings)}")
+            for sid, info in excluded.items():
+                info["session_sha256"] = session_digest(recordings[sid])
+                print(
+                    f"  {sid} ({info['role']}): {info['reason']}, "
+                    f"usable windows {info['usable_windows']}, "
+                    f"required {info['required_windows']}"
+                )
+        else:
+            if args.output and args.output.parent.resolve() == args.sessions.resolve():
+                raise ValueError("Store the report outside the session input directory.")
+            sessions = load_sessions(args.sessions)
+            split = load_split(args.split, sessions)
+            source_name = "session-json"
 
-        sessions = load_sessions(args.sessions)
-        split = load_split(args.split, sessions)
         result = run_experiment(sessions, split)
-        report = build_report(result, sessions)
-
-        serialized = json.dumps(
-            report,
-            indent=2,
-            sort_keys=True,
-            ensure_ascii=False,
-            allow_nan=False,
-        )
-
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-
-        with args.output.open("x", encoding="utf-8") as file:
-            file.write(serialized + "\n")
+        report = build_report(result, sessions, source=source_name)
+        if args.keyrecs:
+            report["keyrecs_quality"] = {
+                "input_recordings": len(recordings),
+                "rejected_rows": rejected,
+                "excluded_recordings": excluded,
+            }
+        if args.latency:
+            latency = verification_latency(sessions, result)
+        if args.output:
+            serialized = json.dumps(
+                report, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False
+            )
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with args.output.open("x", encoding="utf-8") as file:
+                file.write(serialized + "\n")
+            print(f"Report saved: {args.output}")
 
     except (OSError, UnicodeError, ValueError, TypeError) as error:
         parser.exit(2, f"Error: {error}\n")
 
-    print(f"Report saved: {args.output}")
-    print(f"Selected threshold: {result.calibration.threshold:.6g}")
-    print(f"Test FRR: {result.test_metrics.false_rejection_rate}")
-    print(f"Test FAR: {result.test_metrics.false_acceptance_rate}")
+    print(f"Source: {source_name}. {report['scope']}")
+    print(f"Selected threshold: {result.calibration.threshold}")
+    metrics = report["test_metrics"]
+    for label, errors, total, rate in (
+        ("FRR", "false_rejections", "genuine_trials", "false_rejection_rate"),
+        ("FAR", "false_acceptances", "impostor_trials", "false_acceptance_rate"),
+        ("enrolled FAR", "enrolled_false_acceptances", "enrolled_impostor_trials",
+         "enrolled_false_acceptance_rate"),
+        ("unknown FAR", "unknown_false_acceptances", "unknown_trials",
+         "unknown_false_acceptance_rate"),
+    ):
+        value = f"{metrics[rate]:.4%}" if metrics[total] else "N/A"
+        print(f"Test {label}: {value} ({metrics[errors]}/{metrics[total]})")
+    print(f"Test EER: {metrics['equal_error_rate']:.4%}")
     print(
-        "Test unknown FAR: "
-        f"{result.test_metrics.unknown_false_acceptance_rate}"
+        f"True accepts: {metrics['true_acceptances']}, "
+        f"true rejects: {metrics['true_rejections']}"
     )
-
+    if args.latency:
+        print(f"Verification latency ({latency['windows']} windows): "
+              f"median {latency['median_ms']:.4f} ms, p95 {latency['p95_ms']:.4f} ms")
     return 0
 
 
