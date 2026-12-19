@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="620" viewBox="0 0 1040 620" font-family="Arial, sans-serif" role="img">
+<title>False alarms during genuine typing</title><desc>Sessions with an alarm   /   39 participants   •   Modified timings are simulated</desc>
+<rect width="1040" height="620" fill="white"/>
+<text x="48.00" y="42" text-anchor="start" fill="#00776f" font-weight="700" font-size="15">HEISENBERG   /   AI-11     •     04 / 05</text>
+<text x="992.00" y="42" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">TEST SPLIT     /     Threshold 1.86801</text>
+<text x="48.00" y="91" text-anchor="start" fill="#102840" font-weight="700" font-size="33">False alarms during genuine typing</text>
+<text x="48.00" y="124" text-anchor="start" fill="#425b70" font-weight="400" font-size="18">Sessions with an alarm   /   39 participants   •   Modified timings are simulated</text>
+<line x1="48.00" y1="552.00" x2="992.00" y2="552.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="48.00" y="602" text-anchor="start" fill="#425b70" font-weight="400" font-size="14">keyrecs-free-v2    /    Development evaluation only</text>
+<text x="992.00" y="602" text-anchor="end" fill="#425b70" font-weight="400" font-size="14">No human false-accept claim</text>
+<line x1="48.00" y1="163.00" x2="76.00" y2="163.00" stroke="#c24e16" stroke-width="4" stroke-dasharray="none"/>
+<text x="86.00" y="169" text-anchor="start" fill="#c24e16" font-weight="700" font-size="16">Single window</text>
+<line x1="264.00" y1="163.00" x2="292.00" y2="163.00" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<text x="302.00" y="169" text-anchor="start" fill="#00776f" font-weight="700" font-size="16">3 consecutive windows in 90 s</text>
+<text x="925.00" y="169" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">Alerted / scored</text>
+<line x1="242.00" y1="196.00" x2="242.00" y2="496.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="242.00" y="522" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">0%</text>
+<line x1="382.00" y1="196.00" x2="382.00" y2="496.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="382.00" y="522" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">25%</text>
+<line x1="522.00" y1="196.00" x2="522.00" y2="496.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="522.00" y="522" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">50%</text>
+<line x1="662.00" y1="196.00" x2="662.00" y2="496.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="662.00" y="522" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">75%</text>
+<line x1="802.00" y1="196.00" x2="802.00" y2="496.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="802.00" y="522" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">100%</text>
+<text x="48.00" y="225" text-anchor="start" fill="#102840" font-weight="700" font-size="16">Original</text>
+<line x1="242.00" y1="210.00" x2="586.62" y2="210.00" stroke="#c24e16" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="215" text-anchor="middle" fill="#c24e16" font-weight="700" font-size="16">24 / 39</text>
+<line x1="242.00" y1="231.00" x2="285.08" y2="231.00" stroke="#00776f" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="236" text-anchor="middle" fill="#00776f" font-weight="700" font-size="16">3 / 39</text>
+<text x="48.00" y="289" text-anchor="start" fill="#102840" font-weight="700" font-size="16">Slower typing</text>
+<line x1="242.00" y1="274.00" x2="802.00" y2="274.00" stroke="#c24e16" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="279" text-anchor="middle" fill="#c24e16" font-weight="700" font-size="16">39 / 39</text>
+<line x1="242.00" y1="295.00" x2="758.92" y2="295.00" stroke="#00776f" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="300" text-anchor="middle" fill="#00776f" font-weight="700" font-size="16">36 / 39</text>
+<text x="48.00" y="353" text-anchor="start" fill="#102840" font-weight="700" font-size="16">Serial proxy</text>
+<line x1="242.00" y1="338.00" x2="715.85" y2="338.00" stroke="#c24e16" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="343" text-anchor="middle" fill="#c24e16" font-weight="700" font-size="16">33 / 39</text>
+<line x1="242.00" y1="359.00" x2="543.54" y2="359.00" stroke="#00776f" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="364" text-anchor="middle" fill="#00776f" font-weight="700" font-size="16">21 / 39</text>
+<text x="48.00" y="417" text-anchor="start" fill="#102840" font-weight="700" font-size="16">Added pauses</text>
+<line x1="242.00" y1="402.00" x2="715.85" y2="402.00" stroke="#c24e16" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="407" text-anchor="middle" fill="#c24e16" font-weight="700" font-size="16">33 / 39</text>
+<line x1="242.00" y1="423.00" x2="342.51" y2="423.00" stroke="#00776f" stroke-width="12" stroke-dasharray="none"/>
+<text x="925.00" y="428" text-anchor="middle" fill="#00776f" font-weight="700" font-size="16">7 / 39</text>
+<text x="48.00" y="481" text-anchor="start" fill="#102840" font-weight="700" font-size="16">Short activity</text>
+<text x="258.00" y="481" text-anchor="start" fill="#425b70" font-weight="400" font-size="16">N/A    •    39 insufficient intervals</text>
+<text x="48.00" y="578" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">One alarm at most per replay. Actual one-handed use, keyboard and language changes lack labels.</text>
+</svg>
