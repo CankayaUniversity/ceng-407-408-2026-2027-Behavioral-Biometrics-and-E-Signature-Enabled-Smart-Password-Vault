@@ -6,6 +6,7 @@ from pathlib import Path
 
 from packages.behavioral_ai.datasets.keyrecs import load_free_text
 from packages.behavioral_ai.evaluation.experiment import run_experiment
+from packages.behavioral_ai.evaluation.figures import export_figures
 from packages.behavioral_ai.evaluation.inputs import prepare_keyrecs, synthetic_inputs
 from packages.behavioral_ai.evaluation.latency import verification_latency
 from packages.behavioral_ai.evaluation.reporting import build_report, session_digest
@@ -42,9 +43,20 @@ def main(argv=None):
     parser.add_argument(
         "--variations", action="store_true", help="Run AI-09 offline typing variations."
     )
+    parser.add_argument(
+        "--figures", type=Path, metavar="DIR",
+        help="Regenerate AI-11 SVGs and aggregate JSON, including AI-09 variations.",
+    )
     args = parser.parse_args(argv)
     if bool(args.sessions) != bool(args.split):
         parser.error("--sessions and --split must be used together.")
+
+    if args.figures:
+        args.variations = True
+        if args.output and args.output.resolve().is_relative_to(args.figures.resolve()):
+            parser.error("Keep the private --output report outside --figures.")
+        if args.sessions and args.figures.resolve() == args.sessions.resolve():
+            parser.error("Keep figures outside the session input directory.")
 
     try:
         if args.synthetic:
@@ -90,6 +102,9 @@ def main(argv=None):
             with args.output.open("x", encoding="utf-8") as file:
                 file.write(serialized + "\n")
             print(f"Report saved: {args.output}")
+        if args.figures:
+            export_figures(args.figures, result, report)
+            print(f"Figures and aggregate summary saved: {args.figures}")
 
     except (OSError, UnicodeError, ValueError, TypeError) as error:
         parser.exit(2, f"Error: {error}\n")

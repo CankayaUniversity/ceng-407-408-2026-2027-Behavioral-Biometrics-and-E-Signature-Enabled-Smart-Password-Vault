@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="620" viewBox="0 0 1040 620" font-family="Arial, sans-serif" role="img">
+<title>Time to the first multi-window alarm</title><desc>Simulated takeover   /   Median among detected streams, in replay seconds</desc>
+<rect width="1040" height="620" fill="white"/>
+<text x="48.00" y="42" text-anchor="start" fill="#00776f" font-weight="700" font-size="15">HEISENBERG   /   AI-11     •     05 / 05</text>
+<text x="992.00" y="42" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">TEST SPLIT     /     Threshold 1.86801</text>
+<text x="48.00" y="91" text-anchor="start" fill="#102840" font-weight="700" font-size="33">Time to the first multi-window alarm</text>
+<text x="48.00" y="124" text-anchor="start" fill="#425b70" font-weight="400" font-size="18">Simulated takeover   /   Median among detected streams, in replay seconds</text>
+<line x1="48.00" y1="552.00" x2="992.00" y2="552.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="48.00" y="602" text-anchor="start" fill="#425b70" font-weight="400" font-size="14">keyrecs-free-v2    /    Development evaluation only</text>
+<text x="992.00" y="602" text-anchor="end" fill="#425b70" font-weight="400" font-size="14">No human false-accept claim</text>
+<text x="48.00" y="189" text-anchor="start" fill="#425b70" font-weight="700" font-size="16">Source</text>
+<text x="245.00" y="189" text-anchor="start" fill="#425b70" font-weight="700" font-size="16">Median delay in seconds</text>
+<text x="899.00" y="189" text-anchor="middle" fill="#425b70" font-weight="700" font-size="16">Detected / total</text>
+<line x1="245.00" y1="212.00" x2="245.00" y2="440.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="245.00" y="467" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">0</text>
+<line x1="329.00" y1="212.00" x2="329.00" y2="440.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="329.00" y="467" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">16</text>
+<line x1="413.00" y1="212.00" x2="413.00" y2="440.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="413.00" y="467" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">32</text>
+<line x1="497.00" y1="212.00" x2="497.00" y2="440.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="497.00" y="467" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">48</text>
+<line x1="581.00" y1="212.00" x2="581.00" y2="440.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="581.00" y="467" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">64</text>
+<line x1="665.00" y1="212.00" x2="665.00" y2="440.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="665.00" y="467" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">80</text>
+<text x="48.00" y="263" text-anchor="start" fill="#102840" font-weight="700" font-size="19">Enrolled</text>
+<text x="48.00" y="288" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">39 sessions</text>
+<line x1="245.00" y1="263.00" x2="648.50" y2="263.00" stroke="#00776f" stroke-width="16" stroke-dasharray="none"/>
+<circle cx="648.50" cy="263.00" r="10" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="666.50" y="269" text-anchor="start" fill="#00776f" font-weight="700" font-size="17">76.86 s</text>
+<text x="256.00" y="297" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">Middle 50%    56.17–94.39 s</text>
+<text x="899.00" y="263" text-anchor="middle" fill="#102840" font-weight="700" font-size="19">2,953 / 3,081</text>
+<text x="899.00" y="288" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">128 missed</text>
+<text x="48.00" y="387" text-anchor="start" fill="#102840" font-weight="700" font-size="19">Unknown</text>
+<text x="48.00" y="412" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">18 sessions</text>
+<line x1="245.00" y1="387.00" x2="662.08" y2="387.00" stroke="#00776f" stroke-width="16" stroke-dasharray="none"/>
+<circle cx="662.08" cy="387.00" r="10" fill="#00776f" stroke="white" stroke-width="2"/>
+<text x="680.08" y="393" text-anchor="start" fill="#00776f" font-weight="700" font-size="17">79.44 s</text>
+<text x="256.00" y="421" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">Middle 50%    58.40–101.92 s</text>
+<text x="899.00" y="387" text-anchor="middle" fill="#102840" font-weight="700" font-size="19">1,370 / 1,440</text>
+<text x="899.00" y="412" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">70 missed</text>
+<text x="48.00" y="521" text-anchor="start" fill="#425b70" font-weight="400" font-size="16">Each stream pairs a test recording with a different enrolled profile.</text>
+<text x="48.00" y="578" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">Replay time excludes unknown gaps. Shared recordings make these streams statistically dependent.</text>
+</svg>

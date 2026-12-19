@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="620" viewBox="0 0 1040 620" font-family="Arial, sans-serif" role="img">
+<title>Distance distributions</title><desc>Held-out comparisons    /    1,098 genuine    •    125,702 impostor</desc>
+<rect width="1040" height="620" fill="white"/>
+<text x="48.00" y="42" text-anchor="start" fill="#00776f" font-weight="700" font-size="15">HEISENBERG   /   AI-11     •     03 / 05</text>
+<text x="992.00" y="42" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">TEST SPLIT     /     Threshold 1.86801</text>
+<text x="48.00" y="91" text-anchor="start" fill="#102840" font-weight="700" font-size="33">Distance distributions</text>
+<text x="48.00" y="124" text-anchor="start" fill="#425b70" font-weight="400" font-size="18">Held-out comparisons    /    1,098 genuine    •    125,702 impostor</text>
+<line x1="48.00" y1="552.00" x2="992.00" y2="552.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="48.00" y="602" text-anchor="start" fill="#425b70" font-weight="400" font-size="14">keyrecs-free-v2    /    Development evaluation only</text>
+<text x="992.00" y="602" text-anchor="end" fill="#425b70" font-weight="400" font-size="14">No human false-accept claim</text>
+<line x1="48.00" y1="163.00" x2="76.00" y2="163.00" stroke="#00776f" stroke-width="4" stroke-dasharray="none"/>
+<text x="86.00" y="169" text-anchor="start" fill="#00776f" font-weight="700" font-size="16">Genuine</text>
+<line x1="233.00" y1="163.00" x2="261.00" y2="163.00" stroke="#c24e16" stroke-width="4" stroke-dasharray="none"/>
+<text x="271.00" y="169" text-anchor="start" fill="#c24e16" font-weight="700" font-size="16">Impostor</text>
+<line x1="418.00" y1="163.00" x2="446.00" y2="163.00" stroke="#334fbc" stroke-width="4" stroke-dasharray="4 4"/>
+<text x="456.00" y="169" text-anchor="start" fill="#334fbc" font-weight="700" font-size="16">Selected threshold</text>
+<text x="988.00" y="169" text-anchor="end" fill="#425b70" font-weight="400" font-size="16">Share within each group</text>
+<line x1="98.00" y1="482.00" x2="964.00" y2="482.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="84.00" y="487.0" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">0%</text>
+<text x="98.00" y="507" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">0</text>
+<line x1="98.00" y1="426.00" x2="964.00" y2="426.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="84.00" y="431.0" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">8%</text>
+<text x="271.20" y="507" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">3.2</text>
+<line x1="98.00" y1="370.00" x2="964.00" y2="370.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="84.00" y="375.0" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">16%</text>
+<text x="444.40" y="507" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">6.4</text>
+<line x1="98.00" y1="314.00" x2="964.00" y2="314.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="84.00" y="319.0" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">24%</text>
+<text x="617.60" y="507" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">9.6</text>
+<line x1="98.00" y1="258.00" x2="964.00" y2="258.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="84.00" y="263.0" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">32%</text>
+<text x="790.80" y="507" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">12.8</text>
+<line x1="98.00" y1="202.00" x2="964.00" y2="202.00" stroke="#d7e1e8" stroke-width="1" stroke-dasharray="none"/>
+<text x="84.00" y="207.0" text-anchor="end" fill="#425b70" font-weight="400" font-size="15">40%</text>
+<text x="964.00" y="507" text-anchor="middle" fill="#425b70" font-weight="400" font-size="15">16</text>
+<text x="531.00" y="536" text-anchor="middle" fill="#425b70" font-weight="700" font-size="16">Standardized RMS distance   /   lower means closer</text>
+<line x1="103.41" y1="482.00" x2="103.41" y2="477.54" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="125.06" y1="482.00" x2="125.06" y2="369.16" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="146.71" y1="482.00" x2="146.71" y2="206.59" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="168.36" y1="482.00" x2="168.36" y2="290.11" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="190.01" y1="482.00" x2="190.01" y2="409.32" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="211.66" y1="482.00" x2="211.66" y2="454.59" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="233.31" y1="482.00" x2="233.31" y2="469.89" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="254.96" y1="482.00" x2="254.96" y2="479.45" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="276.61" y1="482.00" x2="276.61" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="298.26" y1="482.00" x2="298.26" y2="481.36" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="319.91" y1="482.00" x2="319.91" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="341.56" y1="482.00" x2="341.56" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="363.21" y1="482.00" x2="363.21" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="384.86" y1="482.00" x2="384.86" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="406.51" y1="482.00" x2="406.51" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="428.16" y1="482.00" x2="428.16" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="449.81" y1="482.00" x2="449.81" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="471.46" y1="482.00" x2="471.46" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="493.11" y1="482.00" x2="493.11" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="514.76" y1="482.00" x2="514.76" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="536.41" y1="482.00" x2="536.41" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="558.06" y1="482.00" x2="558.06" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="579.71" y1="482.00" x2="579.71" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="601.36" y1="482.00" x2="601.36" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="623.01" y1="482.00" x2="623.01" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="644.66" y1="482.00" x2="644.66" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="666.31" y1="482.00" x2="666.31" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="687.96" y1="482.00" x2="687.96" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="709.61" y1="482.00" x2="709.61" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="731.26" y1="482.00" x2="731.26" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="752.91" y1="482.00" x2="752.91" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="774.56" y1="482.00" x2="774.56" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="796.21" y1="482.00" x2="796.21" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="817.86" y1="482.00" x2="817.86" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="839.51" y1="482.00" x2="839.51" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="861.16" y1="482.00" x2="861.16" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="882.81" y1="482.00" x2="882.81" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="904.46" y1="482.00" x2="904.46" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="926.11" y1="482.00" x2="926.11" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="947.76" y1="482.00" x2="947.76" y2="482.00" stroke="#00776f" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="114.24" y1="482.00" x2="114.24" y2="481.99" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="135.89" y1="482.00" x2="135.89" y2="481.14" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="157.54" y1="482.00" x2="157.54" y2="472.77" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="179.19" y1="482.00" x2="179.19" y2="457.39" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="200.84" y1="482.00" x2="200.84" y2="442.58" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="222.49" y1="482.00" x2="222.49" y2="431.73" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="244.14" y1="482.00" x2="244.14" y2="425.10" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="265.79" y1="482.00" x2="265.79" y2="425.86" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="287.44" y1="482.00" x2="287.44" y2="426.18" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="309.09" y1="482.00" x2="309.09" y2="430.80" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="330.74" y1="482.00" x2="330.74" y2="437.36" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="352.39" y1="482.00" x2="352.39" y2="444.46" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="374.04" y1="482.00" x2="374.04" y2="448.80" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="395.69" y1="482.00" x2="395.69" y2="452.71" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="417.34" y1="482.00" x2="417.34" y2="455.70" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="438.99" y1="482.00" x2="438.99" y2="459.07" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="460.64" y1="482.00" x2="460.64" y2="462.44" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="482.29" y1="482.00" x2="482.29" y2="465.28" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="503.94" y1="482.00" x2="503.94" y2="467.15" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="525.59" y1="482.00" x2="525.59" y2="468.30" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="547.24" y1="482.00" x2="547.24" y2="470.11" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="568.89" y1="482.00" x2="568.89" y2="471.72" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="590.54" y1="482.00" x2="590.54" y2="472.46" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="612.19" y1="482.00" x2="612.19" y2="473.89" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="633.84" y1="482.00" x2="633.84" y2="474.57" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="655.49" y1="482.00" x2="655.49" y2="475.34" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="677.14" y1="482.00" x2="677.14" y2="476.27" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="698.79" y1="482.00" x2="698.79" y2="477.15" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="720.44" y1="482.00" x2="720.44" y2="477.76" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="742.09" y1="482.00" x2="742.09" y2="477.94" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="763.74" y1="482.00" x2="763.74" y2="478.81" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="785.39" y1="482.00" x2="785.39" y2="479.25" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="807.04" y1="482.00" x2="807.04" y2="479.44" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="828.69" y1="482.00" x2="828.69" y2="480.02" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="850.34" y1="482.00" x2="850.34" y2="480.01" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="871.99" y1="482.00" x2="871.99" y2="480.37" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="893.64" y1="482.00" x2="893.64" y2="480.69" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="915.29" y1="482.00" x2="915.29" y2="481.04" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="936.94" y1="482.00" x2="936.94" y2="481.04" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="958.59" y1="482.00" x2="958.59" y2="481.26" stroke="#c24e16" stroke-width="9.3095" stroke-dasharray="none"/>
+<line x1="199.11" y1="202.00" x2="199.11" y2="482.00" stroke="#334fbc" stroke-width="2.5" stroke-dasharray="4 4"/>
+<text x="48.00" y="578" text-anchor="start" fill="#425b70" font-weight="400" font-size="15">Bin width 0.4. Outside the plot (≥ 16): 0 genuine and 1,073 impostor comparisons.</text>
+</svg>

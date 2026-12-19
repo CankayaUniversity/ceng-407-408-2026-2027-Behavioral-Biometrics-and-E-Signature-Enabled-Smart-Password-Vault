@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
-from statistics import median
+from statistics import median, quantiles
 
 from packages.behavioral_ai.features import WINDOW_SIZE
 from packages.behavioral_ai.features.config import MAX_DOWN_DOWN_MS
@@ -162,7 +162,9 @@ def takeover_summary(sessions, experiment):
             alarm = first_alarm_ms((ms, levels.get(i)) for i, ms in enumerate(times[sid]))
             if alarm is not None:
                 detections.append(alarm / 1000)
+        quartiles = quantiles(detections, n=4, method="inclusive") if len(detections) >= 2 else None
         summaries[name] = {
+            "middle_half_seconds": [quartiles[0], quartiles[2]] if quartiles else None,
             "participants": len({sessions[s]["participant_id"] for s in session_ids}),
             "sessions": len(session_ids),
             "streams": total,
