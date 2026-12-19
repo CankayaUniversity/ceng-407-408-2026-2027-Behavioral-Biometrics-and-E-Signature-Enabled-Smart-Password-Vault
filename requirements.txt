@@ -4,5 +4,6 @@ argon2-cffi
 cryptography>=50.0.0
 pytest
 httpx
+pynput
 jsonschema[format]
 PyYAML

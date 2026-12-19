@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Webonline · Ana sayfa</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body class="app">
+  <header class="top">
+    <div class="brand"><span class="mark">W</span> Webonline</div>
+    <nav aria-label="Ana menü">
+      <a class="on" href="#">Ana sayfa</a>
+      <a href="#">Ders kaydı</a>
+      <a href="#">Not durumu</a>
+      <a href="#">Belgeler</a>
+      <a href="#">Danışman</a>
+    </nav>
+    <div class="who">
+      <span id="session-state" class="state">Oturum açık</span>
+      <span class="avatar" aria-hidden="true">Ö</span>
+      <span class="name">{{user}}</span>
+      <form method="post" action="/logout"><button type="submit" class="ghost">Çıkış</button></form>
+    </div>
+  </header>
+  <main class="page">
+    <section class="greeting">
+      <div>
+        <p class="eyebrow">2026–2027 Güz dönemi</p>
+        <h1>Hoş geldin, öğrenci {{user}}</h1>
+        <p>Bu hafta 2 teslim ve 1 ara sınav var.</p>
+      </div>
+      <dl class="stats">
+        <div><dt>Genel not ortalaması</dt><dd>3,42</dd></div>
+        <div><dt>Tamamlanan kredi</dt><dd>118</dd></div>
+        <div><dt>Bu dönem ders</dt><dd>6</dd></div>
+      </dl>
+    </section>
+    <div class="grid">
+      <section class="panel">
+        <h2>Bugünkü dersler</h2>
+        <table>
+          <thead><tr><th>Saat</th><th>Ders</th><th>Yer</th></tr></thead>
+          <tbody>
+            <tr><td>09:00</td><td>Veri Tabanı Yönetimi</td><td>B-204</td></tr>
+            <tr><td>11:00</td><td>İşletim Sistemleri</td><td>A-101</td></tr>
+            <tr><td>14:00</td><td>Bilgi Güvenliği</td><td>Lab 3</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h2>Not durumu</h2>
+        <ul class="grades">
+          <li><span>Veri Tabanı Yönetimi</span><i class="g82"></i><b>82</b></li>
+          <li><span>İşletim Sistemleri</span><i class="g74"></i><b>74</b></li>
+          <li><span>Bilgi Güvenliği</span><i class="g91"></i><b>91</b></li>
+          <li><span>Yazılım Mühendisliği</span><i class="g68"></i><b>68</b></li>
+        </ul>
+      </section>
+      <section class="panel wide">
+        <h2>Duyurular</h2>
+        <ul class="news">
+          <li><b>Güz dönemi ara sınav takvimi yayımlandı.</b><span>Bugün</span></li>
+          <li><b>Staj başvuruları için son gün cuma.</b><span>Dün</span></li>
+          <li><b>Kütüphane sınav haftasında 24 saat açık.</b><span>Pzt</span></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+  <footer class="foot">Demo ortamı · yalnızca sahte veri</footer>
+  <script src="/static/portal.js"></script>
+</body>
+</html>

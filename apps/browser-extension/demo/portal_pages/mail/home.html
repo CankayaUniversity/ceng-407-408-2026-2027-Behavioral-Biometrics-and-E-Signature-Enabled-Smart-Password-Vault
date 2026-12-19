@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kampüs Posta · Gelen kutusu</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body class="app">
+  <header class="top">
+    <div class="brand"><span class="mark">K</span> Kampüs Posta</div>
+    <div class="search" role="search"><input type="search" placeholder="Postada ara" aria-label="Postada ara"></div>
+    <div class="who">
+      <span id="session-state" class="state">Oturum açık</span>
+      <span class="avatar" aria-hidden="true">{{initial}}</span>
+      <span class="name">{{user}}</span>
+      <form method="post" action="/logout"><button type="submit" class="ghost">Çıkış</button></form>
+    </div>
+  </header>
+  <div class="layout">
+    <nav class="folders" aria-label="Klasörler">
+      <button class="compose" type="button">Yeni ileti</button>
+      <a class="on" href="#">Gelen kutusu <b>4</b></a>
+      <a href="#">Yıldızlı</a>
+      <a href="#">Gönderilenler</a>
+      <a href="#">Taslaklar <b>1</b></a>
+      <a href="#">Arşiv</a>
+      <a href="#">Çöp</a>
+    </nav>
+    <section class="list" aria-label="İletiler">
+      <ul id="messages">
+        <li class="unread on" data-id="0"><strong>Öğrenci İşleri</strong><span>Not itiraz süreci hakkında</span><em>09:12</em></li>
+        <li class="unread" data-id="1"><strong>Dr. Ayşe Kaya</strong><span>Veri tabanı dersi proje teslimi</span><em>08:47</em></li>
+        <li class="unread" data-id="2"><strong>Kütüphane</strong><span>Ödünç aldığınız kitabın süresi doluyor</span><em>08:30</em></li>
+        <li class="unread" data-id="3"><strong>Bilgi İşlem</strong><span>Planlı bakım: cumartesi 02:00</span><em>Dün</em></li>
+        <li data-id="4"><strong>Kariyer Merkezi</strong><span>Staj fuarı kayıtları açıldı</span><em>Dün</em></li>
+        <li data-id="5"><strong>Mehmet Aksoy</strong><span>Grup çalışması için toplantı</span><em>Pzt</em></li>
+      </ul>
+    </section>
+    <article class="reader" id="reader" aria-live="polite"></article>
+  </div>
+  <footer class="foot">Demo ortamı · yalnızca sahte veri</footer>
+  <script src="/static/portal.js"></script>
+  <script src="/static/portal-page.js"></script>
+</body>
+</html>
