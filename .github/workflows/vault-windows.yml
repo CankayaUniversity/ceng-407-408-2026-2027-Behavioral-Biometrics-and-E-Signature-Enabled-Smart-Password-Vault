@@ -30,7 +30,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install vault test dependencies
-        run: python -m pip install pytest cryptography argon2-cffi jsonschema httpx
+        run: python -m pip install pytest "cryptography>=50.0.0" argon2-cffi jsonschema httpx
 
       - name: Install Windows ACL dependency
         if: runner.os == 'Windows'
