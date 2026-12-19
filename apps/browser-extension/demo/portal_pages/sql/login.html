@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL Yönetim Paneli · Giriş</title>
+  <link rel="stylesheet" href="/static/portal.css">
+</head>
+<body class="login">
+  <main class="shell">
+    <section class="card">
+      <div class="brand"><span class="mark">&gt;_</span> SQL Yönetim Paneli</div>
+      <p class="badge prod">CANLI VERİ TABANI (demo)</p>
+      <h1>Yönetici girişi</h1>
+      <p class="sub">Bu panel kampüs veri tabanına doğrudan erişim sağlar. Tüm sorgular kaydedilir.</p>
+      {{notice}}
+      <form method="post" action="/login">
+        <label for="username">Kullanıcı adı</label>
+        <input id="username" name="username" autocomplete="username" spellcheck="false" required>
+        <label for="password">Parola</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Bağlan</button>
+      </form>
+      <p class="demo">Demo ortamı · yalnızca sahte veri</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "note": "Synthetic demo accounts for the fictional portals. Not real credentials. Add one vault entry per portal with these values.",
+  "portals": {
+    "mail": {
+      "username": "elif.demir",
+      "password": "Posta-Demo-4821"
+    },
+    "webonline": {
+      "username": "20260142",
+      "password": "Webonline-Demo-7305"
+    },
+    "sql": {
+      "username": "dba.elif",
+      "password": "Sql-Demo-9157"
+    }
+  }
+}
