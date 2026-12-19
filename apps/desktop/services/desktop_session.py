@@ -16,7 +16,12 @@ from packages.device_protocol.protocol.reauthentication import (
 RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
 
 
-RECOVERABLE_STATES = {"SUSPICIOUS", "REAUTH_REQUIRED"}
+def _error_code(response):
+    body = response.json()
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict) or not isinstance(error.get("code"), str):
+        raise ValueError("Invalid error response")
+    return error["code"]
 
 
 class DesktopSession:
@@ -220,6 +225,9 @@ class DesktopSession:
             if self.state != "EXPIRED":
                 self.clear("FAILED", "NO_PENDING_LOGIN")
             return self.snapshot()
+        if not self.device_ready:
+            self.clear("FAILED", "DEVICE_UNAVAILABLE")
+            return self.snapshot()
         challenge, pending_id = self.challenge, self.pending_session_id
         if not self.future(challenge.expires_at):
             self.clear("EXPIRED", "CHALLENGE_EXPIRED")
@@ -229,12 +237,15 @@ class DesktopSession:
         try:
             signed = self.enrollment.sign_login_challenge(challenge, scan_success=scan_success)
             response = self.client.post("/v1/auth/verify", json=asdict(signed))
+            if response.status_code >= 500:
+                self.clear("UNAVAILABLE", "OUTCOME_UNKNOWN")
+                return self.snapshot()
             if response.status_code != 200:
                 codes = {"EXPIRED_CHALLENGE": ("EXPIRED", "CHALLENGE_EXPIRED"),
                          "REPLAY_DETECTED": ("FAILED", "REPLAY_REJECTED"),
                          "DEVICE_MISMATCH": ("FAILED", "DEVICE_MISMATCH"),
                          "VERIFICATION_FAILED": ("FAILED", "SCAN_REJECTED")}
-                state, reason = codes.get(response.json().get("error", {}).get("code"), ("FAILED", "LOGIN_REJECTED"))
+                state, reason = codes.get(_error_code(response), ("FAILED", "LOGIN_REJECTED"))
                 self.clear(state, reason)
                 return self.snapshot()
             data = response.json()
@@ -281,7 +292,7 @@ class DesktopSession:
                 "device_id": context.device_id,
             }, headers={"Authorization": f"Bearer {self.token}"})
             if response.status_code == 429:
-                if response.json().get("error", {}).get("code") == "REAUTH_ATTEMPT_LIMIT_REACHED":
+                if _error_code(response) == "REAUTH_ATTEMPT_LIMIT_REACHED":
                     return {"result": "limit_reached"}
             if response.status_code != 201:
                 self.status()
@@ -306,6 +317,9 @@ class DesktopSession:
         context = self.reauth_context
         if handle is None or handle != self.reauth_handle or context is None or context.active is None:
             return {"result": "failed"}
+        if not self.device_ready:
+            self.clear("FAILED", "DEVICE_UNAVAILABLE")
+            return {"result": "unavailable"}
         self.reauth_handle = None
         try:
             challenge = context.active.challenge
@@ -326,7 +340,7 @@ class DesktopSession:
                 return {"result": "unavailable"}
             if response.status_code != 200:
                 self.reauth_proof_sent = False
-                error = response.json().get("error", {}).get("code")
+                error = _error_code(response)
                 return {"result": "expired" if error == "EXPIRED_CHALLENGE" else "failed"}
 
             result = response.json()["session"]
