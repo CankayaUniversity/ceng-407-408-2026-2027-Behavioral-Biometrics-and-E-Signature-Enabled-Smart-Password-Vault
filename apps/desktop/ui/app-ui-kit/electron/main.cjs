@@ -8,10 +8,17 @@ const { EnrollmentBridge } = require("./enrollment.cjs");
 const { createAutofillHandler, startAutofill } = require("./autofill.cjs");
 const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
+const fs = require("node:fs");
+const { InputMonitorBridge } = require("./input-monitor.cjs");
+const { createTray } = require("./tray.cjs");
 
 const VAULT_IDLE_MS = 5 * 60 * 1000;
 const DEV_URL = "http://127.0.0.1:5173";
 const isDevelopment = !app.isPackaged && process.argv.includes("--dev");
+const MONITOR_RETRY_MS = 15 * 1000;
+let mainWindow = null;
+let quitting = false;
+app.on("before-quit", () => { quitting = true; });
 
 function createWindow() {
   const userData = app.getPath("userData");
@@ -101,7 +108,17 @@ function createWindow() {
       })
       .catch(() => console.warn("Browser autofill bridge unavailable"));
   }
-  const idleTimer = setInterval(checkVaultPolicy, 1000);
+  // Idle time is system-wide, so working in a browser keeps the vault open
+  // even while this window is closed or in the background.
+  const syncSystemIdle = () => {
+    try {
+      const idleMs = powerMonitor.getSystemIdleTime() * 1000;
+      lastActivity = Math.max(lastActivity, performance.now() - idleMs);
+    } catch {
+      // keep the window-only clock
+    }
+  };
+  const idleTimer = setInterval(() => { syncSystemIdle(); checkVaultPolicy(); }, 1000);
   contents.on("input-event", () => {
     checkVaultPolicy();
     lastActivity = performance.now();
@@ -280,7 +297,93 @@ function createWindow() {
     live.stop();
     if (!contents.isDestroyed()) contents.send("auth:invalidated");
   };
+  // System-wide keyboard and mouse timing. Opt-in, remembered per user, and it
+  // only ever carries timings (never which key) into the existing verify path.
+  const monitorPreference = path.join(userData, "input-monitor.json");
+  const readMonitorPreference = () => {
+    try { return JSON.parse(fs.readFileSync(monitorPreference, "utf8")).enabled === true; } catch { return false; }
+  };
+  const writeMonitorPreference = enabled => {
+    try { fs.writeFileSync(monitorPreference, JSON.stringify({ enabled }), { mode: 0o600 }); } catch { /* not remembered */ }
+  };
+  let monitorEnabled = readMonitorPreference();
+  let lastVerifyAttempt = -Infinity;
+  const monitor = new InputMonitorBridge();
+  let tray = null;
+  let trayView = "";
+  const refreshTray = () => {
+    const view = { authenticated: live.authenticated, monitor: monitor.state, monitorEnabled };
+    const key = JSON.stringify(view);
+    if (key === trayView) return;
+    trayView = key;
+    tray?.refresh();
+  };
+  monitor.onState = refreshTray;
+  monitor.onSamples = samples => {
+    if (monitorEnabled && live.active) void live.call("samples", { samples });
+  };
+  const startMonitor = () => { monitorEnabled = true; monitor.start(); refreshTray(); };
+  const stopMonitor = () => {
+    monitorEnabled = false;
+    monitor.stop();
+    void live.call("pause");
+    refreshTray();
+  };
+  const toggleMonitor = async () => {
+    if (monitorEnabled) {
+      writeMonitorPreference(false);
+      stopMonitor();
+      return;
+    }
+    const { dialog } = require("electron");
+    const answer = await dialog.showMessageBox(window.isDestroyed() ? undefined : window, {
+      type: "question",
+      buttons: ["Turn on", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "Monitor keyboard and mouse timing",
+      message: "Turn on system-wide timing monitoring?",
+      detail: "Heisenberg Vault measures when keys are pressed and released and how much the mouse is used, in every app, to check that the person at the keyboard is you. It never records which keys you press or what you type. You can turn this off here at any time.",
+    });
+    if (answer.response !== 0) return;
+    writeMonitorPreference(true);
+    startMonitor();
+  };
+  const monitorTimer = setInterval(() => {
+    refreshTray();
+    if (!monitorEnabled || monitor.state !== "listening") return;
+    if (!live.authenticated || live.active || live.pending) return;
+    if (performance.now() - lastVerifyAttempt < MONITOR_RETRY_MS) return;
+    lastVerifyAttempt = performance.now();
+    void live.call("start", { consent: true, mode: "verify" });
+  }, 5000);
+  try {
+    tray = createTray({
+      electron: require("electron"),
+      view: () => ({ authenticated: live.authenticated, monitor: monitor.state, monitorEnabled }),
+      showWindow: () => { if (!window.isDestroyed()) { window.show(); window.focus(); } },
+      lockVault: () => { void vault.retire(); },
+      toggleMonitor,
+      quit: () => app.quit(),
+    });
+  } catch {
+    console.warn("Menu bar entry unavailable");
+  }
+  if (monitorEnabled) startMonitor();
+
+  // Closing the window keeps the app, the vault bridge and browser autofill
+  // running. Quit from the menu bar entry or the app menu.
+  window.on("close", event => {
+    if (quitting || window.isDestroyed()) return;
+    event.preventDefault();
+    window.hide();
+  });
+
   window.on("closed", () => {
+    mainWindow = null;
+    clearInterval(monitorTimer);
+    monitor.stop();
+    tray?.destroy();
     stopAutofill?.();
     clearInterval(idleTimer);
     powerMonitor.off("lock-screen", lockScreen);
@@ -309,6 +412,7 @@ function createWindow() {
   window.once("ready-to-show", () => {
     window.show();
   });
+  mainWindow = window;
 
   window.webContents.setWindowOpenHandler(() => ({
     action: "deny",
@@ -346,7 +450,9 @@ app.whenReady().then(() => {
   createWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+    } else if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
     }
   });

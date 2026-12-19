@@ -6,6 +6,7 @@ dependencies = [
     "argon2-cffi",
     "cryptography",
     "httpx",
+    "pynput",
     "pywin32; sys_platform == 'win32'",
 ]
 

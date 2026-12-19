@@ -112,6 +112,26 @@ addresses.
 Open sessions check themselves every 2 seconds, so a session that is ended from
 outside is visible at once. This is what the risk response will use later.
 
+## 4c. Background mode and system-wide monitoring
+
+Start the desktop app from `apps/desktop/ui/app-ui-kit` with
+`HEISENBERG_PYTHON=<repo>/.venv/bin/python npm run desktop:start`. Install the
+Python dependencies first (`pip install -r requirements.txt`). Sign in and unlock
+the vault as usual.
+
+| # | Do | Expect |
+|---|---|---|
+| M1 | Look at the macOS menu bar. | A small circle icon with a keyhole. Its menu shows `Session: trusted` and `Input monitoring: off`. |
+| M2 | Close the app window with the red button. | The window goes away. The icon stays. Browser autofill still works. |
+| M3 | Click the icon, then **Open Heisenberg Vault**. | The same window returns, still signed in. |
+| M4 | Choose **Monitor keyboard and mouse timing**. | A dialog explains that only timings are read. Choose **Turn on**. The menu now says `Input monitoring: on`. If macOS asks for Input Monitoring, allow it, turn monitoring off and on again. |
+| M5 | Work in the browser for more than 5 minutes without touching the app window. | The vault stays unlocked while you keep working (system-wide idle). It locks about 5 minutes after you stop. |
+| M6 | Choose **Lock vault** in the menu. | The vault locks. Autofill refuses. |
+| M7 | Choose **Quit**. | The app and the icon disappear. `pgrep -f input_monitor` prints nothing. |
+
+Details are in `docs/system-input-monitoring.md`.
+
+
 ## 5. When something does not work
 
 | You see | Try |
