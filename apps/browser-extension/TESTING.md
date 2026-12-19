@@ -93,7 +93,10 @@ cookie. All data is synthetic and nothing leaves this machine.
 python3 apps/browser-extension/demo/serve_portals.py
 ```
 
-The script prints the three addresses and the synthetic account for each.
+The script prints the three addresses and the username for each. The synthetic
+username and password of each portal are in
+`apps/browser-extension/demo/portal_accounts.json`. The script never prints
+them.
 Save one vault entry per portal in Heisenberg, with **Website** set to the
 printed address (for example `http://127.0.0.1:8771`). Use `serve_portals.py
 PORT1 PORT2 PORT3` if a port is taken, and save the entries with the matching

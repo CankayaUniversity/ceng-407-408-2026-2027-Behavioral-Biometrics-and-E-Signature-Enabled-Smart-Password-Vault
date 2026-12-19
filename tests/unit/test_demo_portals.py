@@ -206,3 +206,10 @@ def test_templates_are_complete():
         for name in ("login.html", "home.html"):
             text = (serve_portals.ROOT / key / name).read_text(encoding="utf-8")
             assert set(re.findall(r"{{(\w+)}}", text)) <= {"user", "initial", "notice"}
+
+
+def test_accounts_come_from_the_example_file_and_are_never_printed():
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert ".password" not in source.split("def main", 1)[1]
+    accounts = serve_portals.ACCOUNTS.read_text(encoding="utf-8")
+    assert all(p.password in accounts and p.username in accounts for p in serve_portals.portals((1024, 1025, 1026)))

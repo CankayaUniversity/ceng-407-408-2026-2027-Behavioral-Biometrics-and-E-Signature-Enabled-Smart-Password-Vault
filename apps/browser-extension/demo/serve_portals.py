@@ -17,12 +17,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from secrets import token_urlsafe
 from urllib.parse import parse_qs, urlsplit
+import json
 import socketserver
 import sys
 import threading
 
 HOST = "127.0.0.1"
 ROOT = Path(__file__).resolve().parent / "portal_pages"
+ACCOUNTS = Path(__file__).resolve().parent / "portal_accounts.json"
 MAX_BODY = 4096
 SHARED_STATIC = {"portal.js": "text/javascript; charset=utf-8"}
 
@@ -33,15 +35,20 @@ class Portal:
     title: str
     port: int
     username: str
-    password: str  # Synthetic. Add these to the demo vault, see TESTING.md.
+    password: str  # Synthetic, read from portal_accounts.json. Never printed.
     cookie: str
 
 
 def portals(ports):
-    return (
-        Portal("mail", "Kampüs Posta", ports[0], "elif.demir", "Posta-Demo-4821", "demo_mail_sid"),
-        Portal("webonline", "Webonline", ports[1], "20260142", "Webonline-Demo-7305", "demo_webonline_sid"),
-        Portal("sql", "SQL Yönetim Paneli", ports[2], "dba.elif", "Sql-Demo-9157", "demo_sql_sid"),
+    accounts = json.loads(ACCOUNTS.read_text(encoding="utf-8"))["portals"]
+    spec = (
+        ("mail", "Kampüs Posta", "demo_mail_sid"),
+        ("webonline", "Webonline", "demo_webonline_sid"),
+        ("sql", "SQL Yönetim Paneli", "demo_sql_sid"),
+    )
+    return tuple(
+        Portal(key, title, port, accounts[key]["username"], accounts[key]["password"], cookie)
+        for (key, title, cookie), port in zip(spec, ports)
     )
 
 
@@ -216,10 +223,11 @@ def main(argv: list[str]) -> int:
     print("Demo portals (synthetic data, loopback only)\n")
     for portal, _ in servers:
         print(f"  {portal.title:<20} http://{HOST}:{portal.port}/")
-    print("\nAdd these entries to the demo vault (see TESTING.md):\n")
-    print(f"  {'Title':<20} {'Website':<26} {'Username':<12} Password")
+    print("\nAdd one vault entry per portal (see TESTING.md). Username and password")
+    print(f"are in {ACCOUNTS.name}, next to this script:\n")
+    print(f"  {'Title':<20} {'Website':<26} Username")
     for portal, _ in servers:
-        print(f"  {portal.title:<20} {'http://' + HOST + ':' + str(portal.port):<26} {portal.username:<12} {portal.password}")
+        print(f"  {portal.title:<20} {'http://' + HOST + ':' + str(portal.port):<26} {portal.username}")
     print("\nPress Ctrl+C to stop.")
     try:
         threading.Event().wait()
