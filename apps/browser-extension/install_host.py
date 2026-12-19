@@ -50,15 +50,16 @@ def extension_id_from_manifest(manifest_path: Path = HERE / "chromium" / "manife
 
 def install_file(destination: Path, data: bytes, mode: int) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
-        temp = Path(staged.name)
-        try:
+    staged = NamedTemporaryFile(dir=destination.parent, delete=False)
+    temp = Path(staged.name)
+    try:
+        # Close before replacing: Windows cannot replace or delete an open file.
+        with staged:
             staged.write(data)
-            staged.flush()
-            temp.chmod(mode)
-            temp.replace(destination)
-        finally:
-            temp.unlink(missing_ok=True)
+        temp.chmod(mode)
+        temp.replace(destination)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 class Layout:

@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import stat
+import sys
 
 import pytest
 
@@ -45,9 +46,11 @@ def test_installs_for_every_browser_that_has_a_profile(tmp_path, capsys):
         config = json.loads(manifest_path(tmp_path, browser).read_text())
         assert config["name"] == install_host.HOST
         assert config["allowed_origins"] == [f"chrome-extension://{extension_id}/"]
-        assert stat.S_IMODE(manifest_path(tmp_path, browser).stat().st_mode) == 0o600
+        if sys.platform != "win32":  # Windows has no POSIX permission bits.
+            assert stat.S_IMODE(manifest_path(tmp_path, browser).stat().st_mode) == 0o600
     executable = install_host.Layout(tmp_path).executable
-    assert stat.S_IMODE(executable.stat().st_mode) == 0o700
+    if sys.platform != "win32":
+        assert stat.S_IMODE(executable.stat().st_mode) == 0o700
     assert json.loads(manifest_path(tmp_path, "chrome").read_text())["path"] == str(executable)
     assert "Registered" in capsys.readouterr().out
 
