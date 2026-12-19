@@ -80,10 +80,13 @@ def plot_data(result, report):
     return data
 
 
-def export_figures(directory, result, report):
-    data = plot_data(result, report)
+def summary_text(data):
+    return json.dumps(data, indent=2, sort_keys=True, allow_nan=False)
+
+
+def export_figures(directory, data):
     files = render_charts(data)
-    files["summary.json"] = json.dumps(data, indent=2, sort_keys=True, allow_nan=False)
+    files["summary.json"] = summary_text(data)
     directory.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
         (directory / name).write_text(content + "\n", encoding="utf-8", newline="\n")

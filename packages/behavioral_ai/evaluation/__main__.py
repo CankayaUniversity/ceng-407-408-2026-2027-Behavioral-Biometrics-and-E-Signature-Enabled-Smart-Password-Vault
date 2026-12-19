@@ -6,7 +6,8 @@ from pathlib import Path
 
 from packages.behavioral_ai.datasets.keyrecs import load_free_text
 from packages.behavioral_ai.evaluation.experiment import run_experiment
-from packages.behavioral_ai.evaluation.figures import export_figures
+from packages.behavioral_ai.evaluation.figures import export_figures, plot_data
+from packages.behavioral_ai.evaluation.final_report import publish_report
 from packages.behavioral_ai.evaluation.inputs import prepare_keyrecs, synthetic_inputs
 from packages.behavioral_ai.evaluation.latency import verification_latency
 from packages.behavioral_ai.evaluation.reporting import build_report, session_digest
@@ -47,7 +48,15 @@ def main(argv=None):
         "--figures", type=Path, metavar="DIR",
         help="Regenerate AI-11 SVGs and aggregate JSON, including AI-09 variations.",
     )
+    parser.add_argument(
+        "--report", action="store_true",
+        help="Rebuild the frozen AI-10 report, aggregate summary and all figures.",
+    )
     args = parser.parse_args(argv)
+    if args.report:
+        if not args.keyrecs or args.figures or args.output:
+            parser.error("--report requires --keyrecs and manages its own output paths.")
+        args.variations = True
     if bool(args.sessions) != bool(args.split):
         parser.error("--sessions and --split must be used together.")
 
@@ -102,11 +111,14 @@ def main(argv=None):
             with args.output.open("x", encoding="utf-8") as file:
                 file.write(serialized + "\n")
             print(f"Report saved: {args.output}")
-        if args.figures:
-            export_figures(args.figures, result, report)
+        if args.report:
+            path = publish_report(plot_data(result, report))
+            print(f"AI-10 report and figures saved: {path}")
+        elif args.figures:
+            export_figures(args.figures, plot_data(result, report))
             print(f"Figures and aggregate summary saved: {args.figures}")
 
-    except (OSError, UnicodeError, ValueError, TypeError) as error:
+    except (OSError, UnicodeError, ValueError, TypeError, KeyError, OverflowError) as error:
         parser.exit(2, f"Error: {error}\n")
 
     print(f"Source: {source_name}. {report['scope']}")
