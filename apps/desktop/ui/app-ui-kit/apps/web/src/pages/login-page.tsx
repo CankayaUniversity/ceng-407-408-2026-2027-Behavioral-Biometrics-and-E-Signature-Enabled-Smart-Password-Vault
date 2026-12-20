@@ -21,6 +21,10 @@ const messages: Record<string, string> = {
   SCAN_REJECTED:
     "The simulated finger scan failed. Start a new sign-in attempt.",
   REPLAY_REJECTED: "This attempt has already been used. Start a fresh sign-in.",
+  DEVICE_UNAVAILABLE:
+    "The simulator disconnected. Reconnect it and begin a new sign-in. The previous attempt cannot be resumed.",
+  INVALID_LOGIN_RESPONSE:
+    "The sign-in response could not be verified. Begin a new sign-in.",
   DEVICE_MISMATCH:
     "The response belongs to another device. Sign-in was rejected.",
   CHALLENGE_EXPIRED: "The sign-in attempt expired. Start a new attempt.",

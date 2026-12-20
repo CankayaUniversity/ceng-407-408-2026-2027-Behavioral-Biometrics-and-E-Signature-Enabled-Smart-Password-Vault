@@ -2,13 +2,13 @@
 
 ## DEV-04 — Secure Challenge-Response Protocol
 
-**Status:** Draft — Pending Backend and Security Review  
+**Status:** Implemented v1 · [release evidence](../docs/results/device-protocol-attacks.md)
 **Version:** 1  
 **Owner:** Member 4 — Device Protocol
 
 ## 1. Overview
 
-This document defines the proposed challenge-response protocol between the fingerprint device simulator and the backend authentication service.
+This document defines the challenge-response protocol between the fingerprint device simulator and the backend authentication service.
 
 The protocol uses Ed25519 digital signatures to authenticate device responses and binds each response to a specific authentication request.
 
@@ -62,8 +62,8 @@ The backend generates a challenge with the following structure:
 ### Challenge Rules
 
 - Each challenge must have a unique identifier.
-- The nonce must contain at least 128 bits of cryptographically secure randomness. The proposed implementation uses 256 bits.
-- A challenge is valid for a proposed maximum of 60 seconds.
+- The nonce must contain at least 128 bits of cryptographically secure randomness. The implementation uses 256 bits.
+- A challenge is valid for up to 60 seconds.
 - A challenge is associated with one user, device, request, and purpose.
 - The backend must maintain authoritative challenge state.
 - Challenge expiration must be enforced using the backend clock.
@@ -112,7 +112,7 @@ The backend verifies the signature using the public key previously registered fo
 
 **Serialization requirement:** Both components must use exactly the same canonical byte representation before signing or verification.
 
-For the prototype, the proposed representation is UTF-8 JSON with:
+For the prototype, the representation is UTF-8 JSON with:
 
 - Sorted object keys
 - No unnecessary whitespace
@@ -162,7 +162,7 @@ The backend must perform the following checks:
 
 If any validation fails, authentication must be rejected.
 
-A failed verification attempt must not allow the same challenge to be retried indefinitely. The backend should atomically finalize or consume a submitted challenge under a documented retry policy.
+The desktop discards each submitted login attempt. The server rejects a signed negative login before consumption. A signed negative reauthentication consumes its challenge. A rejected signature cannot authorize the session.
 
 ## 7. Replay Prevention
 
@@ -182,7 +182,7 @@ Challenge consumption must be concurrency-safe to prevent two simultaneous reque
 
 ## 8. Error Handling
 
-The proposed backend error categories are:
+Backend error categories include the following.
 
 | Error | Meaning |
 |---|---|
@@ -196,7 +196,7 @@ The proposed backend error categories are:
 
 Error messages must not disclose private keys, biometric material, or other sensitive authentication details.
 
-The exact HTTP status codes and response schemas remain to be agreed with Member 2.
+See the [verification route](../services/backend/app/api/verification.py) and [observed error codes](../docs/results/device-protocol-attacks.md).
 
 ## 9. Security Assumptions and Limitations
 
@@ -222,25 +222,15 @@ The exact HTTP status codes and response schemas remain to be agreed with Member
 
 ## 11. Open Decisions for Review
 
-The following decisions require confirmation before implementation:
+Review device replacement, lost-key recovery and any future hardware box PIN
+in the [hardware roadmap](../docs/hardware-roadmap.md). The current desktop
+trust assumptions are in [DEV-16](../docs/device-protocol-limitations.md).
 
-1. Final challenge expiration duration.
-2. Canonical message serialization and signature domain separation.
-3. Final JSON schemas and backend endpoint paths.
-4. Challenge consumption behavior on failed responses.
-5. Device public key registration and rotation policies.
-6. Device-to-user association and device revocation.
-7. Error response format and HTTP status codes.
-8. Login versus re-authentication policy differences.
+## 12. Implementation references
 
-## 12. Planned Implementation
-
-- DEV-06: Implement signed authentication responses.
-- DEV-07: Test invalid signatures and replay protection.
-- DEV-08: Connect the simulator to the backend.
-- DEV-10: Support fresh re-authentication challenges.
-- DEV-14: Test forged responses, replay attacks, and device mismatches.
-
+The desktop uses `POST /v1/auth/challenges` and `POST /v1/auth/verify` for both
+purposes. See the [architecture](../docs/architecture.md) and [Master Plan](../docs/master-plan.md)
+for the session, simulator and release checks.
 
 ## Reauthentication Challenge Support (DEV-10)
 
@@ -292,22 +282,15 @@ identifiers with the correct session.
 
 - Local attempt validation does not authorize a session.
 - Device signatures do not independently unlock the vault.
-- Private device keys remain memory-only.
+- The desktop persists the simulator identity using OS-protected storage on macOS and Windows. Linux uses process memory in this flow.
 - Local attempt consumption does not replace server-side
   replay protection.
 - Context data must originate from the trusted session authority.
 
-### Testing
+### Integrated verification
 
-36 unit tests cover context validation, attempt expiration,
-session mismatch, stale attempts, duplicate identifiers,
-device key continuity, and cryptographic tampering.
-
-### Future Integration (DEV-12)
-
-- Authenticated backend reauthentication challenge issuance.
-- Integration with DesktopSession and restricted session states.
-- Server-side attempt invalidation and replay protection.
-- Network timeout and retry handling.
-- Backend verification and session state transitions.
-- End-to-end desktop reauthentication testing.
+[Desktop recovery](../docs/APP-05_REAUTHENTICATION.md) binds a restricted
+session to a new challenge. Retry replaces the active attempt. The server
+checks the bearer, device proof and deadline. The desktop confirms current
+status before allowing a separate vault unlock. [DEV-17](../docs/results/device-protocol-attacks.md)
+records negative cases and valid controls for this integration.

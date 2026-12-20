@@ -9,10 +9,12 @@ filled or read until the user verifies again.
 
 CENG 407/408 graduation project, Çankaya University. MVP v0.1.
 
+[Master Plan](docs/master-plan.md) · [MVP scope](docs/mvp-scope.md) · [Architecture](docs/architecture.md) · [Release checklist](docs/release-checklist.md)
+
 ## What it does
 
 - **Device-bound sign-in.** A simulated fingerprint device signs a fresh
-  backend challenge. The account and device survive an app restart.
+  backend challenge. The paired simulator can be restored on macOS and Windows after restart.
 - **Encrypted vault.** Envelope encryption with a master password. The vault
   locks automatically and has its own lock, separate from the session.
 - **Behavioral risk.** Live keystroke-timing verification feeds a risk policy

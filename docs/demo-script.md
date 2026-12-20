@@ -60,3 +60,29 @@ restriction path only. It does not measure biometric accuracy.
 - **Restriction does not appear** — Check that the demo command ran with the local backend and the synthetic calibration fixture. Do not edit session state or substitute preview screens.
 - **Challenge expires** — In a manual demonstration use **Retry verification** for a fresh challenge. If the session expired, sign in again and restart the walk. A master password is still required after recovery.
 - **Any failed walk** — Note the last visible step and sanitized error in the log. Add a regression test or explain why one is unavailable. Run the whole command again for a new pair. The runner disposes of temporary data on normal exit. Never delete the regular application profile or repository database to reset the demo.
+
+## Device demonstration · DEV-19
+
+Use a disposable profile and synthetic entries only. The scan control supplies
+a simulated result. The worker uses the paired key to sign a new challenge and
+the backend decides whether to authorize the session.
+
+1. Run the [clean rehearsal](#clean-rehearsal) for the success path. Point out
+   the new session after restart and the unchanged encrypted record. After risk,
+   explain why successful recovery still leaves the vault locked.
+2. From the repository root run the following negative controls with the test
+   environment installed. Each case creates an isolated fixture.
+
+```bash
+.venv/bin/python -m pytest -v tests/integration/test_device_acceptance.py -k 'failed_scan or disconnect or device_loss or lost_reauth'
+(cd apps/desktop/ui/app-ui-kit && node --test tests/device-disconnect.test.cjs)
+```
+
+3. A failed scan returns 401. A simulated device removal between challenge and
+   confirmation clears the old attempt. Reconnect alone cannot authorize a read.
+   The worker tests also show cancellation and rejection of a delayed success.
+   Compare the session and vault states with the [test results](results/device-protocol-attacks.md).
+4. For a fresh demonstration rerun the script. Its temporary profile, local
+   database and vault are discarded together. During one walk macOS restores
+   the OS-protected device record. Linux has no equivalent persistence in this
+   flow. Do not delete the regular profile or copy its keys into test fixtures.
