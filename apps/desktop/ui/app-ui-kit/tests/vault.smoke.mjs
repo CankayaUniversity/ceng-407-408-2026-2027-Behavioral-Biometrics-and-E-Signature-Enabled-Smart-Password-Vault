@@ -444,27 +444,45 @@ async function run() {
   const listed = await page.evaluate(() => window.desktopVault.list())
   assert.equal(listed.ok, true)
   const recordId = listed.result[0].record_id
-  // Advance the native clock. The actual VLT-06 timer must retire the idle worker.
-  await desktop.evaluate(() => {
+  // The idle timer reconciles the app clock with system activity on every tick.
+  const restoreIdleClocks = await desktop.evaluateHandle(({ powerMonitor }) => {
     const performance = process.getBuiltinModule("node:perf_hooks").performance
     const now = performance.now.bind(performance)
-    Object.defineProperty(performance, "now", {
-      configurable: true,
-      value: () => now() + 5 * 60 * 1000,
-    })
-  })
-  await status("The vault is locked.")
-  assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
-  assert.deepEqual(
-    await page.evaluate((id) => window.desktopVault.get(id), recordId),
-    {
-      ok: false,
-      code: "VAULT_LOCKED",
+    const idleSeconds = 5 * 60
+    const replace = (target, key, value) => {
+      const original = Object.getOwnPropertyDescriptor(target, key)
+      Object.defineProperty(target, key, { configurable: true, value })
+      return () => {
+        if (original) Object.defineProperty(target, key, original)
+        else delete target[key]
+      }
     }
-  )
-  await desktop.evaluate(() => {
-    delete process.getBuiltinModule("node:perf_hooks").performance.now
+    const restoreSystem = replace(powerMonitor, "getSystemIdleTime", () => idleSeconds)
+    try {
+      const restoreApp = replace(performance, "now", () => now() + idleSeconds * 1000)
+      return () => {
+        restoreApp()
+        restoreSystem()
+      }
+    } catch (error) {
+      restoreSystem()
+      throw error
+    }
   })
+  try {
+    await status("The vault is locked.")
+    assert.equal(await page.getByText(updated, { exact: false }).count(), 0)
+    assert.deepEqual(
+      await page.evaluate((id) => window.desktopVault.get(id), recordId),
+      {
+        ok: false,
+        code: "VAULT_LOCKED",
+      }
+    )
+  } finally {
+    await restoreIdleClocks.evaluate((restore) => restore())
+    await restoreIdleClocks.dispose()
+  }
   await page.mouse.move(100, 100)
   await button("Check vault status").click()
   await status("Vault locked.")
