@@ -148,6 +148,18 @@ HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_ATTENTION_MS=60000 HEISENBERG_PYTH
 | A4 | Repeat A1. Type about 100 keys with your normal rhythm in any app, then try autofill. | A match ends attention early and autofill works. |
 | A5 | Repeat A1. Let someone else type about 100 keys. | The session becomes restricted. The app asks for a fresh fingerprint. Needs an enrolled timing profile. |
 
+## 4e. Ending portal sessions on risk
+
+Start the portals (section 4b) and the desktop app. Sign in to two portals with
+autofill so the extension has filled both.
+
+| # | Do | Expect |
+|---|---|---|
+| S1 | Keep both portals open and signed in. Cause a restriction: with attention mode (section 4d) let someone else type, or sign out in Heisenberg. | Within about 5 seconds both portal tabs reload and show their login page with a notice. |
+| S2 | Open a site you did not sign in to with Heisenberg, in another tab, before S1. | It stays signed in. |
+| S3 | In the browser developer tools, Application, Cookies, check the portal host after S1. | The portal cookies are gone. |
+| S4 | Sign in to Heisenberg again and fill a portal. | Autofill works again and the portal opens. |
+
 ## 5. When something does not work
 
 | You see | Try |

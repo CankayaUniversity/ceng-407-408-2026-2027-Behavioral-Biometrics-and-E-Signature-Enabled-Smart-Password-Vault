@@ -47,6 +47,28 @@ idle gap is caught only by the normal multi-window policy (about 77 seconds of
 continuous typing in the offline evaluation). A person who types too little in
 attention mode to fill a window gets no match and waits for it to expire.
 
+## Ending browser sessions when the session is lost
+
+The browser extension remembers which sites it filled a credential on (origin
+and time only, for 24 hours, at most 100). While the browser runs it keeps one
+native messaging connection open and asks the desktop for its session status
+every two seconds. When the desktop session stops being trusted (restricted by
+risk, revoked, expired or signed out) the extension:
+
+1. deletes the cookies of the sites it filled, and
+2. reloads their open tabs, so a page that was signed in comes back signed out.
+
+It acts once per new restriction. A first sighting, a restarted desktop app or a
+lower counter only update what it remembers. It never reads cookie values, and
+never touches a site it did not fill. Cookies belong to a host, not a port, so
+on `127.0.0.1` all demo portals share one jar.
+
+This needs three extra extension permissions: `cookies`, `storage` and `alarms`
+(the last one reconnects the watch after the browser stops the worker). Limits:
+sites that keep their session in page storage or tokens instead of cookies are
+reloaded but not signed out, and a session that the browser did not record a
+fill for is not closed.
+
 ## What it never does
 
 - It never records which key was pressed. The key is held in memory only to pair

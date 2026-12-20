@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Chromium Native Messaging host for the user's local Heisenberg desktop socket."""
+"""Chromium Native Messaging host for the user's local Heisenberg desktop socket.
+
+It answers every request it receives until its input closes."""
 
 import json
 import os
@@ -44,27 +46,43 @@ def exchange(message: dict) -> dict:
     return data
 
 
-def main() -> None:
-    stream = sys.stdin.buffer
+def reply_to(message: dict) -> dict:
     try:
+        return exchange(message)
+    except (OSError, ValueError, TypeError):
+        return {"ok": False, "code": "BRIDGE_UNAVAILABLE"}
+
+
+def send(result: dict) -> None:
+    reply = json.dumps(result, ensure_ascii=False).encode()
+    sys.stdout.buffer.write(struct.pack("=I", len(reply)) + reply)
+    sys.stdout.buffer.flush()
+
+
+def main() -> None:
+    # sendNativeMessage ends the host after one reply (stdin closes). A port
+    # opened with connectNative keeps it running, so the extension can ask for
+    # the session status again and again over one process.
+    stream = sys.stdin.buffer
+    while True:
         header = stream.read(4)
         if len(header) != 4:
             return
         size = struct.unpack("=I", header)[0]
         if not 0 < size <= MAX_REQUEST:
-            raise ValueError("Invalid request size")
+            # The stream cannot be resynchronised after a bad length.
+            send({"ok": False, "code": "BRIDGE_UNAVAILABLE"})
+            return
         payload = stream.read(size)
         if len(payload) != size:
-            raise ValueError("Incomplete request")
-        message = json.loads(payload)
-        if not isinstance(message, dict):
-            raise ValueError("Invalid request")
-        result = exchange(message)
-    except (OSError, ValueError, TypeError):
-        result = {"ok": False, "code": "BRIDGE_UNAVAILABLE"}
-    reply = json.dumps(result, ensure_ascii=False).encode()
-    sys.stdout.buffer.write(struct.pack("=I", len(reply)) + reply)
-    sys.stdout.buffer.flush()
+            send({"ok": False, "code": "BRIDGE_UNAVAILABLE"})
+            return
+        try:
+            message = json.loads(payload)
+            result = reply_to(message) if isinstance(message, dict) else {"ok": False, "code": "BRIDGE_UNAVAILABLE"}
+        except (ValueError, TypeError):
+            result = {"ok": False, "code": "BRIDGE_UNAVAILABLE"}
+        send(result)
 
 
 if __name__ == "__main__":

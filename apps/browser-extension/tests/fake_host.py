@@ -17,10 +17,23 @@ import time
 
 
 def main() -> None:
-    header = sys.stdin.buffer.read(4)
-    if len(header) != 4:
+    # Like the real host: answer every request until the input closes.
+    while True:
+        header = sys.stdin.buffer.read(4)
+        if len(header) != 4:
+            return
+        request = json.loads(sys.stdin.buffer.read(struct.unpack("=I", header)[0]))
+        answer(request)
+
+
+def answer(request: dict) -> None:
+    if request.get("action") == "status":
+        with open(os.environ["HEISENBERG_FAKE_HOST_STATE"], encoding="utf-8") as state_file:
+            state = json.load(state_file)
+        data = json.dumps({"ok": True, **state.get("session", {"state": "trusted", "restrictionId": 0, "epoch": "test"})}).encode()
+        sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
+        sys.stdout.buffer.flush()
         return
-    request = json.loads(sys.stdin.buffer.read(struct.unpack("=I", header)[0]))
     with open(os.environ["HEISENBERG_FAKE_HOST_LOG"], "a", encoding="utf-8") as log:
         log.write(json.dumps({"action": request.get("action"), "origin": request.get("origin")}) + "\n")
     def read_state() -> dict:

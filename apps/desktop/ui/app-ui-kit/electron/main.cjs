@@ -9,6 +9,7 @@ const { createAutofillHandler, startAutofill } = require("./autofill.cjs");
 const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
+const { randomBytes } = require("node:crypto");
 const { InputMonitorBridge } = require("./input-monitor.cjs");
 const { createTray } = require("./tray.cjs");
 const { AttentionTracker, settingsFromEnvironment } = require("./attention.cjs");
@@ -102,7 +103,7 @@ function createWindow() {
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
   if (process.platform === "darwin" && (defaultUserData || process.env.HEISENBERG_AUTOFILL_DIRECTORY)) {
     const blocked = () => window.isDestroyed() || vaultAuthorizationPending();
-    void startAutofill(createAutofillHandler(vault, blocked, () => verificationNeeded()))
+    void startAutofill(createAutofillHandler(vault, blocked, () => verificationNeeded(), () => sessionStatus()))
       .then(stop => {
         if (window.isDestroyed()) stop();
         else stopAutofill = stop;
@@ -124,7 +125,20 @@ function createWindow() {
   // strictly and nothing is autofilled until a window matches (see attention.cjs).
   const attention = new AttentionTracker(settingsFromEnvironment());
   const verificationNeeded = () => monitorEnabled && attention.active(performance.now());
+  // The browser extension asks for this to end the sessions it filled when the
+  // desktop session stops being trusted (restricted, revoked, expired, signed out).
+  const epoch = randomBytes(8).toString("hex");
+  let restrictionId = 0;
+  let wasTrusted = false;
+  const sessionStatus = () => ({
+    state: live.authenticated ? "trusted" : "restricted",
+    restrictionId,
+    epoch,
+  });
   const idleTimer = setInterval(() => {
+    const trusted = live.authenticated === true;
+    if (wasTrusted && !trusted) restrictionId++;
+    wasTrusted = trusted;
     const idleMs = syncSystemIdle();
     if (monitorEnabled && idleMs !== null) attention.update(idleMs, performance.now());
     else if (!monitorEnabled) attention.reset();
@@ -373,6 +387,8 @@ function createWindow() {
   };
   const monitorTimer = setInterval(() => {
     refreshTray();
+    // Keep the session state fresh even when the window is hidden.
+    if (!live.pending) void live.call("auth-status");
     if (!monitorEnabled || monitor.state !== "listening") return;
     if (!live.authenticated || live.active || live.pending) return;
     if (performance.now() - lastVerifyAttempt < MONITOR_RETRY_MS) return;

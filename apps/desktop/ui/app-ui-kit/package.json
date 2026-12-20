@@ -24,7 +24,8 @@
     "test:autofill": "node --test tests/autofill.test.cjs",
     "test:autofill:inline": "node --test tests/autofill-inline.browser.test.mjs",
     "test:autofill:hardening": "node --test tests/autofill-hardening.browser.test.mjs",
-    "test:autofill:browser": "node --test tests/autofill-inline.browser.test.mjs tests/autofill-hardening.browser.test.mjs",
+    "test:autofill:browser": "node --test tests/autofill-inline.browser.test.mjs tests/autofill-hardening.browser.test.mjs tests/session-lockdown.browser.test.mjs",
+    "test:lockdown": "node --experimental-strip-types --test tests/lockdown.test.mjs",
     "test:vault:desktop": "node tests/vault.smoke.mjs",
     "test:app05": "node --experimental-strip-types --test tests/reauthentication.test.mjs",
     "test:app05:browser": "node --test tests/security-alert.browser.test.mjs"
