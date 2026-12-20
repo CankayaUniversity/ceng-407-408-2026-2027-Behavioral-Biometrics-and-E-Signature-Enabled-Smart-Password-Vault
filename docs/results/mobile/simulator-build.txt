@@ -1,0 +1,47 @@
+Sun Dec 20 20:10:32 +03 2026
+/Applications/Xcode.app/Contents/Developer
+Xcode 27.3
+Build version 27C47
+Apple Swift version 6.4.4 (swiftlang-6.4.4.3.6 clang-2100.5.3.3)
+Target: arm64-apple-macosx27.3.0
+Version: 2.49.1
+== Runtimes ==
+iOS 26.2 (26.2 - 23C54) - com.apple.CoreSimulator.SimRuntime.iOS-26-2
+iOS 27.3 (27.3 - 24C64) - com.apple.CoreSimulator.SimRuntime.iOS-27-3
+    iPhone 17 Pro (E71D09AE-0EBD-40E9-A65B-6A98A681C40A) (Booted)
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -list -project apps/mobile/ios/Heisenberg/Heisenberg.xcodeproj
+
+Information about project "Heisenberg":
+    Targets:
+        Heisenberg
+        HeisenbergPasswords
+
+    Build Configurations:
+        Debug
+        Release
+
+    If no build configuration is specified and -scheme is not passed then "Debug" is used.
+
+    Schemes:
+        Heisenberg
+        HeisenbergPasswords
+
+Initial build diagnostics
+apps/mobile/ios/Heisenberg/Provider/PasswordProvider.swift:40:13: warning: switch must be exhaustive
+    |             |- warning: switch must be exhaustive
+    |             `- note: add missing case: '.app'
+2026-12-20 20:01:59.824 appintentsmetadataprocessor[11605:168924] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+2026-12-20 20:02:03.478 appintentsmetadataprocessor[11708:169328] warning: Metadata extraction skipped, no AppIntents.framework dependency found
+After CFBundleDisplayName fix
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -project apps/mobile/ios/Heisenberg/Heisenberg.xcodeproj -scheme Heisenberg -configuration Debug -destination "platform=iOS Simulator,id=E71D09AE-0EBD-40E9-A65B-6A98A681C40A" -derivedDataPath /tmp/heis136.31Zo5i/DD build
+CodeSign /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/HeisenbergPasswords.appex/HeisenbergPasswords.debug.dylib (in target 'HeisenbergPasswords' from project 'Heisenberg')
+CodeSign /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/HeisenbergPasswords.appex/__preview.dylib (in target 'HeisenbergPasswords' from project 'Heisenberg')
+CodeSign /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/HeisenbergPasswords.appex (in target 'HeisenbergPasswords' from project 'Heisenberg')
+CodeSign /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/Heisenberg.app/Heisenberg.debug.dylib (in target 'Heisenberg' from project 'Heisenberg')
+CodeSign /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/Heisenberg.app/__preview.dylib (in target 'Heisenberg' from project 'Heisenberg')
+CodeSign /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/Heisenberg.app (in target 'Heisenberg' from project 'Heisenberg')
+ValidateEmbeddedBinary /tmp/heis136.31Zo5i/DD/Build/Products/Debug-iphonesimulator/Heisenberg.app/PlugIns/HeisenbergPasswords.appex (in target 'Heisenberg' from project 'Heisenberg')
+** BUILD SUCCEEDED **
+edu.cankaya.heisenberg: 12408

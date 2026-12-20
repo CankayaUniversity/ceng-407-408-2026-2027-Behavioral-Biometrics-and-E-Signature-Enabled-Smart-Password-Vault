@@ -47,6 +47,7 @@ targets:
     info:
       path: Provider/Info.plist
       properties:
+        CFBundleDisplayName: Heisenberg Passwords
         SharedGroup: $(AppIdentifierPrefix)$(VAULT_ID).shared
         NSFaceIDUsageDescription: Confirm a password fill.
         NSLocalNetworkUsageDescription: Check your vault session.
