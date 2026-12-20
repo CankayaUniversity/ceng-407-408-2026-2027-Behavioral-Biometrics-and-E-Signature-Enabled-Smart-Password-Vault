@@ -125,6 +125,44 @@ def revoke_session_for_user(
     return _load_session(db, session_id=session_id, owner_id=owner_id)
 
 
+def require_step_up(
+    db: DatabaseSession, *, session_id: str, owner_id: str
+) -> Session | None:
+    """Ask for a fresh fingerprint by moving a trusted session to SUSPICIOUS.
+
+    This only ever makes the session stricter: the recovery path that follows is
+    the same BE-12 reauthentication used after a behavioral restriction. A
+    session that is already restricted is returned unchanged.
+    """
+    now = datetime.now(timezone.utc)
+    _expire_session(db, session_id=session_id, owner_id=owner_id, now=now)
+
+    result = db.execute(
+        update(Session)
+        .where(
+            Session.session_id == session_id,
+            Session.user_id == owner_id,
+            Session.state == "TRUSTED",
+            Session.revoked_at.is_(None),
+            Session.expires_at > now,
+        )
+        .values(state="SUSPICIOUS")
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount == 1:
+        _invalidate_challenges(db, session_id=session_id, now=now)
+        record_security_event(
+            db,
+            event_type="SESSION_STEP_UP_REQUIRED",
+            severity="WARNING",
+            reason_code="STEP_UP_REQUESTED",
+            session_id=session_id,
+            actor_user_id=owner_id,
+        )
+
+    return _load_session(db, session_id=session_id, owner_id=owner_id)
+
+
 def begin_reauthentication_attempt(
     db: DatabaseSession, *, session_id: str, owner_id: str
 ) -> ReauthenticationStart:

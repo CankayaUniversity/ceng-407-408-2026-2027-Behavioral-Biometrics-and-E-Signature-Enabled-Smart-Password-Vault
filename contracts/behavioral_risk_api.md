@@ -69,6 +69,16 @@ valid window. The flag can only make the decision stricter: low, unscored and
 playback reports are unaffected, and `deterministic-playback` with the flag is
 rejected. See [system input monitoring](../docs/system-input-monitoring.md).
 
+## Step-up
+
+`POST /v1/sessions/{session_id}/step-up` (session bearer, no body) asks for a
+fresh fingerprint. A trusted session becomes `SUSPICIOUS`, outstanding
+reauthentication proofs are invalidated and `SESSION_STEP_UP_REQUIRED` is
+recorded with `STEP_UP_REQUESTED`. Recovery is the normal BE-12 reauthentication.
+A session that is already restricted is returned unchanged. The call can only
+restrict: expired, revoked or unauthenticated sessions get `401`. It is not a
+behavioral restriction and does not start the risk cooldown.
+
 ## BE-12 session policy
 
 By default, an accepted fresh, scored, elevated scoped-input report restricts a

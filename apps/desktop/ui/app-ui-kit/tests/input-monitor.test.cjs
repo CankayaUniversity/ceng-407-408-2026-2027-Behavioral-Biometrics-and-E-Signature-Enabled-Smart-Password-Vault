@@ -87,11 +87,19 @@ test("activity heartbeats give the last input time and ignore garbage lines", as
   bridge.onActivity = beat => beats.push(beat)
   bridge.start()
   child.stdout.write("not json\n")
-  send(child, { type: "activity", keys: 3, mouse: 7, idle_ms: 1500 })
+  send(child, { type: "activity", keys: 3, mouse: 7, idle_ms: 1500, progress: 42 })
   send(child, { type: "activity", keys: 1, mouse: 1, idle_ms: "soon" })
   await tick()
-  assert.deepEqual(beats, [{ keys: 3, mouse: 7, idleMs: 1500 }])
   assert.ok(Date.now() - bridge.lastActivityAt >= 1500 - 50)
+  send(child, { type: "activity", keys: 0, mouse: 0, idle_ms: 10, progress: 5000 })
+  send(child, { type: "activity", keys: 0, mouse: 0, idle_ms: 20, progress: "many" })
+  await tick()
+  // Typing progress is clamped to a window and missing or bad values count as 0.
+  assert.deepEqual(beats, [
+    { keys: 3, mouse: 7, idleMs: 1500, progress: 42 },
+    { keys: 0, mouse: 0, idleMs: 10, progress: 100 },
+    { keys: 0, mouse: 0, idleMs: 20, progress: 0 },
+  ])
 })
 
 test("start twice runs one worker and stop clears activity", () => {

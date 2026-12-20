@@ -81,7 +81,7 @@ const messages = {
   PAGE_CHANGED: "The page changed or the request expired. Open the extension again.",
   VAULT_LOCKED: "Unlock your vault in Heisenberg and open the extension again.",
   UNAUTHORIZED_SESSION: "Sign in to Heisenberg and unlock your vault.",
-  VERIFICATION_NEEDED: "Heisenberg is checking that it is you. Keep typing for a moment and open the extension again.",
+  VERIFICATION_NEEDED: "Heisenberg needs to confirm it is you. Open the Heisenberg window and scan your fingerprint, then open the extension again.",
   SELECTION_EXPIRED: "This selection expired. Open the extension again.",
   BUSY: "Heisenberg is busy. Open the extension again.",
 }

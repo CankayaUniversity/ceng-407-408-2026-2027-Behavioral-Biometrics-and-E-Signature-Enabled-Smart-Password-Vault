@@ -17,6 +17,7 @@ The OpenAPI specification will be maintained in auth.openapi.yaml.
 | POST | /v1/auth/verify | Submit a signed device response |
 | GET | /v1/sessions/{session_id} | Read an authorized session's status |
 | POST | /v1/sessions/{session_id}/revoke | Revoke an authorized session |
+| POST | /v1/sessions/{session_id}/step-up | Require a fresh fingerprint (restricts only) |
 
 Protected endpoints require authorization.
 Knowing a user, device, or session ID does not grant access.

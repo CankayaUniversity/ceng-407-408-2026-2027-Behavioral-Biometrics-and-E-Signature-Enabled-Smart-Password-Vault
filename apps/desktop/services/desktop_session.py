@@ -374,7 +374,24 @@ class DesktopSession:
         self.reauth_handle = None
         return self.snapshot()
 
+    def step_up(self):
+        """Ask the backend for a fresh fingerprint. This only restricts the session."""
+        if not self.authorized():
+            return self.snapshot()
+        try:
+            self.client.post(
+                f"/v1/sessions/{self.session['session_id']}/step-up",
+                headers={"Authorization": f"Bearer {self.token}"})
+        except httpx.RequestError:
+            self.clear("UNAVAILABLE", "BACKEND_UNAVAILABLE")
+            return self.snapshot()
+        # The backend is the authority: read the state back instead of assuming it.
+        self.authorized()
+        return self.snapshot()
+
     def handle(self, command, data=None):
+        if command == "step_up":
+            return self.step_up()
         if command == "begin":
             return self.begin()
         if command == "complete":

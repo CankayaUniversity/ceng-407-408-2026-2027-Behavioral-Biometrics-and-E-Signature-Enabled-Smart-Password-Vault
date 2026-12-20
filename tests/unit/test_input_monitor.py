@@ -137,10 +137,10 @@ def test_heartbeat_counts_and_idle_time():
     monitor.mouse_event()
     clock.ms += 3000
     monitor.heartbeat()
-    assert sent[-1] == {"type": "activity", "keys": 1, "mouse": 2, "idle_ms": 3000}
+    assert sent[-1] == {"type": "activity", "keys": 1, "mouse": 2, "idle_ms": 3000, "progress": 1}
     clock.ms += 1000
     monitor.heartbeat()
-    assert sent[-1] == {"type": "activity", "keys": 0, "mouse": 0, "idle_ms": 4000}
+    assert sent[-1] == {"type": "activity", "keys": 0, "mouse": 0, "idle_ms": 4000, "progress": 1}
 
 
 def test_start_and_stop_run_both_listeners():
@@ -166,3 +166,23 @@ def test_denied_permission_stops_before_listening(monkeypatch, capsys):
         {"type": "ready", "permission": "denied"},
         {"type": "error", "code": "INPUT_MONITORING_DENIED"},
     ]
+
+
+def test_heartbeat_reports_progress_toward_the_next_window_and_resets_after_it():
+    clock = Clock()
+    monitor, sent = make_monitor(clock)
+    for index in range(7):
+        monitor.key_down(f"k{index}")
+        clock.ms += 40
+        monitor.key_up(f"k{index}")
+        clock.ms += 60
+    monitor.heartbeat()
+    assert sent[-1]["progress"] == 7
+    for index in range(100):
+        monitor.key_down(f"m{index}")
+        clock.ms += 40
+        monitor.key_up(f"m{index}")
+        clock.ms += 60
+    monitor.heartbeat()
+    assert any(message["type"] == "samples" for message in sent)
+    assert sent[-1]["progress"] == 7

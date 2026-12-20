@@ -137,16 +137,19 @@ Details are in `docs/system-input-monitoring.md`.
 Start the desktop app with short times and turn monitoring on (section 4c):
 
 ```sh
-HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_ATTENTION_MS=60000 HEISENBERG_PYTHON=<repo>/.venv/bin/python npm run desktop:start
+HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_STEPUP_GRACE_MS=20000 HEISENBERG_PYTHON=<repo>/.venv/bin/python npm run desktop:start
 ```
 
 | # | Do | Expect |
 |---|---|---|
 | A1 | Do not touch the keyboard or mouse for 20 seconds. | Nothing changes yet. |
-| A2 | Move the mouse. Open a demo portal and click **Username**. | A notice says Heisenberg is checking that it is you. Nothing is filled. The menu shows `Attention: confirming it is you`. |
-| A3 | Wait 60 seconds without typing, then try again. | Autofill works again. |
-| A4 | Repeat A1. Type about 100 keys with your normal rhythm in any app, then try autofill. | A match ends attention early and autofill works. |
-| A5 | Repeat A1. Let someone else type about 100 keys. | The session becomes restricted. The app asks for a fresh fingerprint. Needs an enrolled timing profile. |
+| A2 | Move the mouse. Open a demo portal and click **Username**. | A notice asks you to scan your fingerprint. Nothing is filled. The Heisenberg window comes forward and asks for a fingerprint. The menu shows `Attention: confirming it is you` and `Typing check: n/100 keys`. |
+| A3 | Scan the fingerprint, unlock the vault with the master password, click **Username** again. | Autofill works. The open portals stayed signed in. |
+| A4 | Repeat A1. Type about 100 keys with your normal rhythm in any app (no fingerprint), then try autofill. | A match ends attention and autofill works. |
+| A5 | Repeat A1. Wait a long time (a minute or more) with mouse movement only, then click **Username**. | Time alone does not end attention: the fingerprint is still asked for. |
+| A6 | Repeat A1. Let someone else type about 100 keys. | The session becomes restricted and the app asks for a fresh fingerprint. The portals are signed out only after the grace period (20 seconds here) if nobody scans. Needs an enrolled timing profile. |
+| A7 | At A2, do not scan and wait. | After the grace period the portal tabs reload and show their login page. |
+| A8 | Choose **Verify with fingerprint now** in the menu bar entry while trusted. | The same fingerprint request starts. |
 
 ## 4e. Ending portal sessions on risk
 
