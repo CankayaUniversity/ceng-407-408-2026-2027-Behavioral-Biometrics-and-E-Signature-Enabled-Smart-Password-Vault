@@ -1,507 +1,937 @@
 openapi: 3.1.0
 info:
-  title: Authentication API
+  title: Behavioral Auth Backend
   version: 0.1.0
-  description: User registration and device pairing are implemented in BE-05. Challenge,
-    verification, and session operations are draft contracts. Missing security declarations
-    do not imply public access. Response timestamps must be normalized to UTC. Device
-    signatures cover version, challenge_id, device_id, and payload. Session binding
-    is resolved from the stored challenge. See auth_api.md and device_protocol.md.
+  description: Backend HTTP API. Device signatures bind version, challenge_id, device_id and payload.
+    The stored challenge binds the session. Session recovery never unlocks a local Vault.
 paths:
   /v1/users:
     post:
-      summary: Create a user and issue a single-use pairing code
+      tags:
+      - users
+      summary: Create User
+      operationId: create_user_v1_users_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
       responses:
         '201':
-          description: Successful response
+          description: Successful Response
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserRegistrationResponse'
           headers:
             Cache-Control:
-              description: Prevents caching of the pairing credential.
               schema:
                 type: string
                 const: no-store
         '422':
-          description: 'VALIDATION_ERROR: invalid registration request.'
+          description: VALIDATION_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 'INTERNAL_ERROR: unable to create user.'
+          description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UserCreateRequest'
-      description: The pairing code belongs to the newly created user and expires
-        five minutes after issuance.
   /v1/devices/pair:
     post:
-      summary: Register a pending device using a pairing code
-      responses:
-        '201':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DevicePairResponse'
-        '401':
-          description: 'UNAUTHORIZED: pairing code is missing, invalid, expired, already
-            used, or issued for a different user.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          headers:
-            WWW-Authenticate:
-              description: Authentication challenge.
-              schema:
-                type: string
-                const: Bearer
-        '409':
-          description: 'DEVICE_ALREADY_REGISTERED: the device ID already exists.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '422':
-          description: 'VALIDATION_ERROR: invalid request fields or public key encoding.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: 'INTERNAL_ERROR: unable to register device.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+      - devices
+      summary: Pair Device
+      operationId: pair_device_v1_devices_pair_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/DevicePairRequest'
-      security:
-      - PairingCode: []
-      description: Send the registration pairing code in the Authorization bearer
-        header. The public key must be 32 raw Ed25519 bytes encoded as unpadded Base64url.
-        A successful registration consumes the code and creates a PENDING device record
-        in the same transaction.
-  /v1/auth/challenges:
-    post:
-      summary: Create an authentication challenge (draft)
+        required: true
       responses:
         '201':
-          description: Successful response
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthChallengeCreateResponse'
-        '401':
-          description: 'UNAUTHORIZED: required credentials are missing, invalid, or
-            expired.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          headers:
-            WWW-Authenticate:
-              description: Authentication challenge.
-              schema:
-                type: string
-        '403':
-          description: 'FORBIDDEN: the caller lacks permission or the session state
-            disallows the operation.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/DevicePairResponse'
         '422':
-          description: 'VALIDATION_ERROR: request fields or cross-field constraints
-            are invalid.'
+          description: VALIDATION_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '429':
-          description: 'RATE_LIMITED: request or authentication attempt limit exceeded.'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: DEVICE_ALREADY_REGISTERED
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 'INTERNAL_ERROR: unexpected server failure.'
+          description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - PairingCode: []
+      description: Use the single-use pairing code from registration as a bearer within five minutes.
+  /v1/auth/challenges:
+    post:
+      tags:
+      - authentication
+      summary: Create Challenge
+      operationId: create_challenge_v1_auth_challenges_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/AuthChallengeCreateRequest'
-  /v1/auth/verify:
-    post:
-      summary: Submit a signed device response (draft)
+        required: true
       responses:
-        '200':
-          description: Successful response
+        '201':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthVerifyResponse'
-        '401':
-          description: 'UNAUTHORIZED: required credentials are missing, invalid, or
-            expired. Device verification may also return EXPIRED_CHALLENGE, INVALID_SIGNATURE,
-            DEVICE_MISMATCH, REQUEST_MISMATCH, or VERIFICATION_FAILED.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          headers:
-            WWW-Authenticate:
-              description: Authentication challenge.
-              schema:
-                type: string
-        '403':
-          description: 'FORBIDDEN: the caller lacks permission or the session state
-            disallows the operation.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/AuthChallengeCreateResponse'
         '422':
-          description: 'VALIDATION_ERROR: request fields or cross-field constraints
-            are invalid.'
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: SESSION_STATE_CONFLICT
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '429':
-          description: 'RATE_LIMITED: request or authentication attempt limit exceeded.'
+          description: REAUTH_ATTEMPT_LIMIT_REACHED
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 'INTERNAL_ERROR: unexpected server failure.'
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - {}
+      - SessionBearer: []
+      description: Login needs no bearer. Reauthentication requires the original session bearer. Issuing
+        a replacement invalidates the prior attempt. Successful recovery resets the budget. Three attempts allowed before a new sign-in is
+        required.
+  /v1/auth/verify:
+    post:
+      tags:
+      - authentication
+      summary: Verify Device Response
+      operationId: verify_device_response_v1_auth_verify_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthVerifyRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/AuthLoginResponse'
+                - $ref: '#/components/schemas/AuthVerifyResponse'
+                title: Response Verify Device Response V1 Auth Verify Post
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '422':
+          description: VALIDATION_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '400':
-          description: 'INVALID_CHALLENGE: the referenced challenge is unknown.'
+          description: INVALID_CHALLENGE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED, DEVICE_MISMATCH, REQUEST_MISMATCH, INVALID_SIGNATURE, EXPIRED_CHALLENGE
+            or VERIFICATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: FORBIDDEN
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: 'REPLAY_DETECTED: the challenge was already consumed.'
+          description: REPLAY_DETECTED or VERIFICATION_CONFLICT
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - {}
+      - SessionBearer: []
+      description: Login needs no bearer. Reauthentication requires the original session bearer. Login
+        returns a bearer. Signed recovery restores the same session with unchanged expiry and no new
+        token.
+  /v1/sessions/{session_id}:
+    get:
+      tags:
+      - sessions
+      summary: Get Session Status
+      operationId: get_session_status_v1_sessions__session_id__get
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '422':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/sessions/{session_id}/revoke:
+    post:
+      tags:
+      - sessions
+      summary: Revoke Session
+      operationId: revoke_session_v1_sessions__session_id__revoke_post
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '422':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/sessions/{session_id}/step-up:
+    post:
+      tags:
+      - sessions
+      summary: Request Step Up
+      description: 'Require a fresh fingerprint before the session is trusted again.
+
+
+        The call can only restrict the session, never widen it.'
+      operationId: request_step_up_v1_sessions__session_id__step_up_post
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '422':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/sessions/{session_id}/behavioral-risk-events:
+    post:
+      tags:
+      - sessions
+      summary: Report Behavioral Risk
+      operationId: report_behavioral_risk_v1_sessions__session_id__behavioral_risk_events_post
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AuthVerifyRequest'
-  /v1/sessions/{session_id}:
+              $ref: '#/components/schemas/BehavioralRiskEventRequest'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BehavioralRiskEventResponse'
+        '422':
+          description: VALIDATION_ERROR or STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: OUT_OF_ORDER or DUPLICATE_WINDOW
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Owner in TRUSTED, SUSPICIOUS or REAUTH_REQUIRED. Accepted reports may trigger restriction
+        or invalidate outstanding recovery.
+  /v1/sessions/{session_id}/audit-events:
     get:
-      summary: Read an authorized session (draft)
+      tags:
+      - sessions
+      summary: List Audit Events
+      operationId: list_audit_events_v1_sessions__session_id__audit_events_get
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
       responses:
         '200':
-          description: Successful response
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SessionResponse'
-        '401':
-          description: 'UNAUTHORIZED: required credentials are missing, invalid, or
-            expired.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          headers:
-            WWW-Authenticate:
-              description: Authentication challenge.
-              schema:
-                type: string
-        '403':
-          description: 'FORBIDDEN: the caller lacks permission or the session state
-            disallows the operation.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEventResponse'
+                title: Response List Audit Events V1 Sessions  Session Id  Audit Events Get
         '422':
-          description: 'VALIDATION_ERROR: request fields or cross-field constraints
-            are invalid.'
+          description: VALIDATION_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '429':
-          description: 'RATE_LIMITED: request or authentication attempt limit exceeded.'
+        '401':
+          description: UNAUTHORIZED
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 'INTERNAL_ERROR: unexpected server failure.'
+          description: INTERNAL_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: 'NOT_FOUND: an authorized resource lookup found no matching
-            resource.'
+      description: Requires the matching TRUSTED session bearer.
+  /v1/sessions/{session_id}/vault:
+    get:
+      tags:
+      - vault sync
+      summary: Download
+      operationId: download_v1_sessions__session_id__vault_get
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            X-Vault-Version:
+              schema:
+                type: integer
+        '422':
+          description: VALIDATION_ERROR
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-    parameters:
-    - name: session_id
-      in: path
-      required: true
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 36
-  /v1/sessions/{session_id}/revoke:
+        '204':
+          description: No snapshot
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Requires the matching TRUSTED session bearer.
+    put:
+      tags:
+      - vault sync
+      summary: Upload
+      operationId: upload_v1_sessions__session_id__vault_put
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      - name: x-vault-version
+        in: header
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          exclusiveMaximum: 9007199254740991
+          title: X-Vault-Version
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - revision
+                properties:
+                  revision:
+                    type: integer
+        '422':
+          description: VALIDATION_ERROR or INVALID_FORMAT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: VERSION_CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: MEDIA_TYPE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Requires the matching TRUSTED session bearer.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+        description: AV01 framed opaque snapshot, 34 bytes to 1 MiB.
+  /v1/sessions/{session_id}/devices:
+    get:
+      tags:
+      - devices
+      summary: Inventory
+      operationId: inventory_v1_sessions__session_id__devices_get
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - user_id
+                - devices
+                properties:
+                  user_id:
+                    type: string
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - device_id
+                      - current
+                      - revoked
+                      properties:
+                        device_id:
+                          type: string
+                        current:
+                          type: boolean
+                        revoked:
+                          type: boolean
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '422':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Requires the matching TRUSTED session bearer.
     post:
-      summary: Revoke an authorized session (draft)
+      tags:
+      - devices
+      summary: Approve Phone
+      operationId: approve_phone_v1_sessions__session_id__devices_post
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneKey'
       responses:
-        '200':
-          description: Successful response
+        '201':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SessionResponse'
-        '401':
-          description: 'UNAUTHORIZED: required credentials are missing, invalid, or
-            expired.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-          headers:
-            WWW-Authenticate:
-              description: Authentication challenge.
-              schema:
-                type: string
-        '403':
-          description: 'FORBIDDEN: the caller lacks permission or the session state
-            disallows the operation.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                type: object
+                required:
+                - user_id
+                - device_id
+                properties:
+                  user_id:
+                    type: string
+                  device_id:
+                    type: string
         '422':
-          description: 'VALIDATION_ERROR: request fields or cross-field constraints
-            are invalid.'
+          description: VALIDATION_ERROR or INVALID_KEY
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '429':
-          description: 'RATE_LIMITED: request or authentication attempt limit exceeded.'
+        '401':
+          description: UNAUTHORIZED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: DEVICE_CONFLICT
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 'INTERNAL_ERROR: unexpected server failure.'
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Requires the matching TRUSTED session bearer from primary enrollment.
+  /v1/sessions/{session_id}/devices/{device_id}/revoke:
+    post:
+      tags:
+      - devices
+      summary: Revoke Device
+      operationId: revoke_device_v1_sessions__session_id__devices__device_id__revoke_post
+      security:
+      - SessionBearer: []
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Session Id
+      - name: device_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Device Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - device_id
+                - revoked
+                properties:
+                  device_id:
+                    type: string
+                  revoked:
+                    const: true
+        '422':
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: UNAUTHORIZED
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: 'NOT_FOUND: an authorized resource lookup found no matching
-            resource.'
+          description: NOT_FOUND
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-    parameters:
-    - name: session_id
-      in: path
-      required: true
-      schema:
-        type: string
-        minLength: 1
-        maxLength: 36
+        '409':
+          description: CURRENT_DEVICE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Requires the matching TRUSTED session bearer from primary enrollment. The current device cannot be revoked.
+  /health:
+    get:
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - database
+                properties:
+                  status:
+                    const: ok
+                  database:
+                    const: ok
+        '503':
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - detail
+                properties:
+                  detail:
+                    const: Database unavailable
 components:
   schemas:
-    UserCreateRequest:
-      additionalProperties: false
+    AuditEventResponse:
       properties:
-        display_name:
-          maxLength: 100
-          minLength: 1
-          title: Display Name
+        event_id:
           type: string
-      required:
-      - display_name
-      title: UserCreateRequest
-      type: object
-    UserRegistrationResponse:
-      additionalProperties: false
-      properties:
-        user_id:
-          title: User Id
+          title: Event Id
+        session_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Session Id
+        event_type:
           type: string
-        display_name:
-          title: Display Name
+          title: Event Type
+        severity:
           type: string
-        enrollment_status:
-          title: Enrollment Status
+          title: Severity
+        timestamp:
           type: string
-        created_at:
           format: date-time
-          title: Created At
-          type: string
-        pairing_code:
-          title: Pairing Code
-          type: string
-        pairing_code_expires_at:
-          format: date-time
-          title: Pairing Code Expires At
-          type: string
-      required:
-      - user_id
-      - display_name
-      - enrollment_status
-      - created_at
-      - pairing_code
-      - pairing_code_expires_at
-      title: UserRegistrationResponse
+          title: Timestamp
+        reason_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason Code
       type: object
-    DevicePairRequest:
-      additionalProperties: false
-      properties:
-        user_id:
-          maxLength: 36
-          minLength: 1
-          title: User Id
-          type: string
-        device_id:
-          maxLength: 36
-          minLength: 1
-          title: Device Id
-          type: string
-        public_key:
-          minLength: 1
-          title: Public Key
-          type: string
       required:
-      - user_id
-      - device_id
-      - public_key
-      title: DevicePairRequest
-      type: object
-    DevicePairResponse:
-      additionalProperties: false
-      properties:
-        device_id:
-          title: Device Id
-          type: string
-        user_id:
-          title: User Id
-          type: string
-        pairing_status:
-          title: Pairing Status
-          type: string
-      required:
-      - device_id
-      - user_id
-      - pairing_status
-      title: DevicePairResponse
-      type: object
+      - event_id
+      - session_id
+      - event_type
+      - severity
+      - timestamp
+      - reason_code
+      title: AuditEventResponse
     AuthChallengeCreateRequest:
-      additionalProperties: false
       properties:
         user_id:
+          type: string
           maxLength: 36
           minLength: 1
           title: User Id
-          type: string
         device_id:
+          type: string
           maxLength: 36
           minLength: 1
           title: Device Id
-          type: string
         purpose:
+          type: string
           enum:
           - login
           - reauthentication
           title: Purpose
-          type: string
         session_id:
           anyOf:
-          - maxLength: 36
+          - type: string
+            maxLength: 36
             minLength: 1
-            type: string
           - type: 'null'
-          default: null
           title: Session Id
+      additionalProperties: false
+      type: object
       required:
       - user_id
       - device_id
       - purpose
       title: AuthChallengeCreateRequest
-      type: object
-    AuthChallengeResponse:
+      description: Login omits session_id or sends null. Reauthentication requires the original session_id
+        and login device.
+    AuthChallengeCreateResponse:
+      properties:
+        session_id:
+          type: string
+          title: Session Id
+        challenge:
+          $ref: '#/components/schemas/AuthChallengeResponse'
       additionalProperties: false
+      type: object
+      required:
+      - session_id
+      - challenge
+      title: AuthChallengeCreateResponse
+    AuthChallengeResponse:
       properties:
         version:
-          maximum: 1
-          minimum: 1
-          title: Version
           type: integer
+          maximum: 1.0
+          minimum: 1.0
+          title: Version
         challenge_id:
+          type: string
           minLength: 1
           title: Challenge Id
-          type: string
         request_id:
+          type: string
           minLength: 1
           title: Request Id
-          type: string
         user_id:
+          type: string
           minLength: 1
           title: User Id
-          type: string
         device_id:
+          type: string
           minLength: 1
           title: Device Id
-          type: string
         purpose:
+          type: string
           enum:
           - login
           - reauthentication
           title: Purpose
-          type: string
         nonce:
+          type: string
           minLength: 1
           title: Nonce
-          type: string
         expires_at:
+          type: string
           format: date-time
           title: Expires At
-          type: string
+      additionalProperties: false
+      type: object
       required:
       - version
       - challenge_id
@@ -512,74 +942,47 @@ components:
       - nonce
       - expires_at
       title: AuthChallengeResponse
-      type: object
-    AuthChallengeCreateResponse:
-      additionalProperties: false
+    AuthLoginResponse:
       properties:
-        session_id:
-          title: Session Id
+        session:
+          $ref: '#/components/schemas/SessionResponse'
+        access_token:
           type: string
-        challenge:
-          $ref: '#/components/schemas/AuthChallengeResponse'
-      required:
-      - session_id
-      - challenge
-      title: AuthChallengeCreateResponse
-      type: object
-    DeviceResponsePayload:
+          title: Access Token
+        token_type:
+          type: string
+          const: bearer
+          title: Token Type
+          default: bearer
       additionalProperties: false
-      properties:
-        request_id:
-          minLength: 1
-          title: Request Id
-          type: string
-        user_id:
-          minLength: 1
-          title: User Id
-          type: string
-        purpose:
-          enum:
-          - login
-          - reauthentication
-          title: Purpose
-          type: string
-        nonce:
-          minLength: 1
-          title: Nonce
-          type: string
-        verified:
-          title: Verified
-          type: boolean
-      required:
-      - request_id
-      - user_id
-      - purpose
-      - nonce
-      - verified
-      title: DeviceResponsePayload
       type: object
+      required:
+      - session
+      - access_token
+      title: AuthLoginResponse
     AuthVerifyRequest:
-      additionalProperties: false
       properties:
         version:
-          maximum: 1
-          minimum: 1
-          title: Version
           type: integer
+          maximum: 1.0
+          minimum: 1.0
+          title: Version
         challenge_id:
+          type: string
           minLength: 1
           title: Challenge Id
-          type: string
         device_id:
+          type: string
           minLength: 1
           title: Device Id
-          type: string
         payload:
           $ref: '#/components/schemas/DeviceResponsePayload'
         signature:
+          type: string
           minLength: 1
           title: Signature
-          type: string
+      additionalProperties: false
+      type: object
       required:
       - version
       - challenge_id
@@ -587,41 +990,225 @@ components:
       - payload
       - signature
       title: AuthVerifyRequest
-      type: object
-    SessionResponse:
+    AuthVerifyResponse:
+      properties:
+        session:
+          $ref: '#/components/schemas/SessionResponse'
       additionalProperties: false
+      type: object
+      required:
+      - session
+      title: AuthVerifyResponse
+    BehavioralRiskEventRequest:
+      properties:
+        schema_version:
+          type: integer
+          maximum: 1.0
+          minimum: 1.0
+          title: Schema Version
+        claimed_user_id:
+          type: string
+          format: uuid
+          title: Claimed User Id
+        window_id:
+          type: string
+          format: uuid
+          title: Window Id
+        profile_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Profile Id
+        sequence:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Sequence
+        observed_at:
+          type: string
+          format: date-time
+          title: Observed At
+        source:
+          type: string
+          enum:
+          - scoped-input
+          - deterministic-playback
+          title: Source
+        quality:
+          type: string
+          enum:
+          - scored
+          - insufficient_data
+          - collector_error
+          - profile_unavailable
+          title: Quality
+        risk_level:
+          anyOf:
+          - type: string
+            enum:
+            - low
+            - elevated
+          - type: 'null'
+          title: Risk Level
+        attention:
+          type: boolean
+          title: Attention
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - schema_version
+      - claimed_user_id
+      - window_id
+      - sequence
+      - observed_at
+      - source
+      - quality
+      title: BehavioralRiskEventRequest
+      description: Scored windows require profile_id and risk_level. Unscored windows forbid non-null
+        risk_level. Only scoped-input may set attention true. Use RFC 3339 with offset, at most 120
+        seconds old or 5 seconds ahead.
+    BehavioralRiskEventResponse:
+      properties:
+        status:
+          type: string
+          const: accepted
+          title: Status
+          default: accepted
+        sequence:
+          type: integer
+          title: Sequence
+      type: object
+      required:
+      - sequence
+      title: BehavioralRiskEventResponse
+    DevicePairRequest:
+      properties:
+        user_id:
+          type: string
+          maxLength: 36
+          minLength: 1
+          title: User Id
+        device_id:
+          type: string
+          maxLength: 36
+          minLength: 1
+          title: Device Id
+        public_key:
+          type: string
+          minLength: 1
+          title: Public Key
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - device_id
+      - public_key
+      title: DevicePairRequest
+    DevicePairResponse:
+      properties:
+        device_id:
+          type: string
+          title: Device Id
+        user_id:
+          type: string
+          title: User Id
+        pairing_status:
+          type: string
+          title: Pairing Status
+      additionalProperties: false
+      type: object
+      required:
+      - device_id
+      - user_id
+      - pairing_status
+      title: DevicePairResponse
+    DeviceResponsePayload:
+      properties:
+        request_id:
+          type: string
+          minLength: 1
+          title: Request Id
+        user_id:
+          type: string
+          minLength: 1
+          title: User Id
+        purpose:
+          type: string
+          enum:
+          - login
+          - reauthentication
+          title: Purpose
+        nonce:
+          type: string
+          minLength: 1
+          title: Nonce
+        verified:
+          type: boolean
+          title: Verified
+      additionalProperties: false
+      type: object
+      required:
+      - request_id
+      - user_id
+      - purpose
+      - nonce
+      - verified
+      title: DeviceResponsePayload
+    PhoneKey:
+      properties:
+        public_key:
+          type: string
+          maxLength: 43
+          minLength: 43
+          title: Public Key
+      additionalProperties: false
+      type: object
+      required:
+      - public_key
+      title: PhoneKey
+    SessionResponse:
       properties:
         session_id:
+          type: string
           title: Session Id
-          type: string
         user_id:
+          type: string
           title: User Id
-          type: string
         state:
-          title: State
           type: string
+          title: State
+          enum:
+          - LOCKED
+          - AUTH_PENDING
+          - TRUSTED
+          - SUSPICIOUS
+          - REAUTH_REQUIRED
+          - EXPIRED
+          - REVOKED
         created_at:
+          type: string
           format: date-time
           title: Created At
-          type: string
         expires_at:
+          type: string
           format: date-time
           title: Expires At
-          type: string
         revoked_at:
           anyOf:
-          - format: date-time
-            type: string
+          - type: string
+            format: date-time
           - type: 'null'
-          default: null
           title: Revoked At
         last_reauth_at:
           anyOf:
-          - format: date-time
-            type: string
+          - type: string
+            format: date-time
           - type: 'null'
-          default: null
           title: Last Reauth At
+      additionalProperties: false
+      type: object
       required:
       - session_id
       - user_id
@@ -629,16 +1216,50 @@ components:
       - created_at
       - expires_at
       title: SessionResponse
-      type: object
-    AuthVerifyResponse:
-      additionalProperties: false
+    UserCreateRequest:
       properties:
-        session:
-          $ref: '#/components/schemas/SessionResponse'
-      required:
-      - session
-      title: AuthVerifyResponse
+        display_name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Display Name
+      additionalProperties: false
       type: object
+      required:
+      - display_name
+      title: UserCreateRequest
+    UserRegistrationResponse:
+      properties:
+        user_id:
+          type: string
+          title: User Id
+        display_name:
+          type: string
+          title: Display Name
+        enrollment_status:
+          type: string
+          title: Enrollment Status
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        pairing_code:
+          type: string
+          title: Pairing Code
+        pairing_code_expires_at:
+          type: string
+          format: date-time
+          title: Pairing Code Expires At
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - display_name
+      - enrollment_status
+      - created_at
+      - pairing_code
+      - pairing_code_expires_at
+      title: UserRegistrationResponse
     ErrorDetail:
       additionalProperties: false
       properties:
@@ -664,5 +1285,8 @@ components:
       type: object
   securitySchemes:
     PairingCode:
+      type: http
+      scheme: bearer
+    SessionBearer:
       type: http
       scheme: bearer
