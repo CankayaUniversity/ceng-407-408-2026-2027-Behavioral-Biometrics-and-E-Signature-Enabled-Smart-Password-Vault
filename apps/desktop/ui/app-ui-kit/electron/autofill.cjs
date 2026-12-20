@@ -22,12 +22,18 @@ function siteOrigin(value) {
 
 // `verificationNeeded` is true while the person at the keyboard is not yet
 // confirmed (attention mode). Nothing is released until it clears.
-function createAutofillHandler(vault, blocked, verificationNeeded = () => false) {
+// `sessionStatus` reports whether the desktop session is trusted and counts how
+// often it stopped being trusted, so the extension can end browser sessions.
+const noSession = () => ({ state: "unknown", restrictionId: 0, epoch: "none" })
+
+function createAutofillHandler(vault, blocked, verificationNeeded = () => false, sessionStatus = noSession) {
   const tickets = new Map()
   const current = generation =>
     !blocked() && vault.enforceLocalPolicy() && generation === vault.generation
 
   return async request => {
+    if (request?.version === 1 && request.action === "status" && Object.keys(request).length === 2)
+      return { ok: true, ...sessionStatus() }
     const origin = siteOrigin(request?.origin)
     if (request?.version !== 1 || !origin || request.origin !== origin ||
         !["list", "fill"].includes(request.action)) return fail("INVALID_REQUEST")
