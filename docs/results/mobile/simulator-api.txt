@@ -1,0 +1,13 @@
+Approved displayed public key, matched full device ID (201). Published encrypted revision 1 (200).
+POST challenges 201
+POST verify 200
+GET vault 200
+PUT vault 200
+Python authenticated revision 2, titles ['Mail', 'Campus Library'], other fields unchanged.
+POST revoke 200
+POST challenges 201
+POST verify 200
+GET vault 200
+Primary revoked phone: 200
+POST revoke 401
+POST challenges 403
