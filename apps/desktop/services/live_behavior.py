@@ -74,7 +74,7 @@ class LiveBehaviorSession:
             return self.result("re_enrollment_required" if result["reason"] == "RE_ENROLLMENT_REQUIRED" else "login_failed")
         bound = self.service.bind(self.authority.session["user_id"], "scoped-input")
         return self.result(observation=bound)
-    def report_observation(self, observation):
+    def report_observation(self, observation, attention=False):
         if not self.risk_reporting_enabled or not self.session or not self.token:
             return False
 
@@ -93,6 +93,7 @@ class LiveBehaviorSession:
             observation,
             observed_at=datetime.now(timezone.utc),
             profile_id=profile_id,
+            attention=attention is True,
         )
         if event is None:
             return False
@@ -135,6 +136,9 @@ class LiveBehaviorSession:
             return self.result(observation=result)
         if command == "samples":
             verifying = self.service.mode == "verify"
+            # The desktop sets this after a long idle gap. Only the strictness of
+            # the backend decision changes, never what a window must match.
+            attention = data.get("attention") is True
             result = self.service.ingest(data.get("samples"))
 
             if verifying and result["status"] in {
@@ -144,7 +148,7 @@ class LiveBehaviorSession:
                 "invalid_features",
                 "invalid_score",
             }:
-                self.report_observation(result)
+                self.report_observation(result, attention=attention)
 
             if self.service.mode == "enroll" and result["status"] in {
                 "enrollment_recorded",

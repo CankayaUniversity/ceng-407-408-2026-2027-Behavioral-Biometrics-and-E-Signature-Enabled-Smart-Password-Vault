@@ -70,6 +70,7 @@
   const messages = {
     VAULT_LOCKED: "Heisenberg is locked. Unlock your vault in the app.",
     UNAUTHORIZED_SESSION: "Sign in to Heisenberg and unlock your vault.",
+    VERIFICATION_NEEDED: "Heisenberg is checking that it is you. Keep typing for a moment and try again.",
     PAGE_CHANGED: "The page changed. Click the field to try again.",
     SELECTION_EXPIRED: "This selection expired. Click the field to try again.",
     BRIDGE_UNAVAILABLE: "Heisenberg could not be reached. Open the desktop app and try again.",

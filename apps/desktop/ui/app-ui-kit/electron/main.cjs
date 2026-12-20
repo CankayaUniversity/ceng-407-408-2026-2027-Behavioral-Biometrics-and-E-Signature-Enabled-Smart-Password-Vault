@@ -11,6 +11,7 @@ const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { InputMonitorBridge } = require("./input-monitor.cjs");
 const { createTray } = require("./tray.cjs");
+const { AttentionTracker, settingsFromEnvironment } = require("./attention.cjs");
 
 const VAULT_IDLE_MS = 5 * 60 * 1000;
 const DEV_URL = "http://127.0.0.1:5173";
@@ -101,7 +102,7 @@ function createWindow() {
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
   if (process.platform === "darwin" && (defaultUserData || process.env.HEISENBERG_AUTOFILL_DIRECTORY)) {
     const blocked = () => window.isDestroyed() || vaultAuthorizationPending();
-    void startAutofill(createAutofillHandler(vault, blocked))
+    void startAutofill(createAutofillHandler(vault, blocked, () => verificationNeeded()))
       .then(stop => {
         if (window.isDestroyed()) stop();
         else stopAutofill = stop;
@@ -114,11 +115,22 @@ function createWindow() {
     try {
       const idleMs = powerMonitor.getSystemIdleTime() * 1000;
       lastActivity = Math.max(lastActivity, performance.now() - idleMs);
+      return idleMs;
     } catch {
-      // keep the window-only clock
+      return null; // keep the window-only clock
     }
   };
-  const idleTimer = setInterval(() => { syncSystemIdle(); checkVaultPolicy(); }, 1000);
+  // Attention mode: after a long idle gap the next input is checked more
+  // strictly and nothing is autofilled until a window matches (see attention.cjs).
+  const attention = new AttentionTracker(settingsFromEnvironment());
+  const verificationNeeded = () => monitorEnabled && attention.active(performance.now());
+  const idleTimer = setInterval(() => {
+    const idleMs = syncSystemIdle();
+    if (monitorEnabled && idleMs !== null) attention.update(idleMs, performance.now());
+    else if (!monitorEnabled) attention.reset();
+    checkVaultPolicy();
+    refreshTray();
+  }, 1000);
   contents.on("input-event", () => {
     checkVaultPolicy();
     lastActivity = performance.now();
@@ -311,8 +323,14 @@ function createWindow() {
   const monitor = new InputMonitorBridge();
   let tray = null;
   let trayView = "";
+  const trayState = () => ({
+    authenticated: live.authenticated,
+    monitor: monitor.state,
+    monitorEnabled,
+    attention: verificationNeeded(),
+  });
   const refreshTray = () => {
-    const view = { authenticated: live.authenticated, monitor: monitor.state, monitorEnabled };
+    const view = trayState();
     const key = JSON.stringify(view);
     if (key === trayView) return;
     trayView = key;
@@ -320,7 +338,11 @@ function createWindow() {
   };
   monitor.onState = refreshTray;
   monitor.onSamples = samples => {
-    if (monitorEnabled && live.active) void live.call("samples", { samples });
+    if (!monitorEnabled || !live.active) return;
+    const inAttention = attention.active(performance.now());
+    void live.call("samples", { samples, attention: inAttention }).then(result => {
+      if (result?.verification?.reason === "match") attention.confirm();
+    });
   };
   const startMonitor = () => { monitorEnabled = true; monitor.start(); refreshTray(); };
   const stopMonitor = () => {
@@ -360,7 +382,7 @@ function createWindow() {
   try {
     tray = createTray({
       electron: require("electron"),
-      view: () => ({ authenticated: live.authenticated, monitor: monitor.state, monitorEnabled }),
+      view: trayState,
       showWindow: () => { if (!window.isDestroyed()) { window.show(); window.focus(); } },
       lockVault: () => { void vault.retire(); },
       toggleMonitor,

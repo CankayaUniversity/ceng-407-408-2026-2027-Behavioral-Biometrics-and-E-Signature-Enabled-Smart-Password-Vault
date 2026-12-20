@@ -21,6 +21,32 @@ closed.
   the app window counted, so working in a browser for five minutes could lock
   the vault.
 
+## Attention mode
+
+Idle time is system-wide: no key, mouse or scroll event anywhere.
+
+| Idle | What happens |
+|---|---|
+| under 2 minutes | Normal. Several elevated windows in a row are needed to restrict the session. |
+| 2 minutes, then input returns | Attention mode for 2 minutes. One elevated window is enough to restrict the session (it then follows the normal recovery: fresh fingerprint, three attempts, then revoked). |
+| 5 minutes | The vault locks (existing behavior, now measured system-wide). |
+
+While attention mode is on, autofill releases nothing and the extension says
+Heisenberg is checking that it is you. A window that matches the owner's
+profile ends attention mode at once. Otherwise it ends after 2 minutes.
+
+For a demonstration the times can be shortened with environment variables, in
+milliseconds (5 000 to 3 600 000, otherwise the default is used):
+
+```sh
+HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_ATTENTION_MS=60000 npm run desktop:start
+```
+
+Limits: attention mode only exists while monitoring is on. A takeover with no
+idle gap is caught only by the normal multi-window policy (about 77 seconds of
+continuous typing in the offline evaluation). A person who types too little in
+attention mode to fill a window gets no match and waits for it to expire.
+
 ## What it never does
 
 - It never records which key was pressed. The key is held in memory only to pair

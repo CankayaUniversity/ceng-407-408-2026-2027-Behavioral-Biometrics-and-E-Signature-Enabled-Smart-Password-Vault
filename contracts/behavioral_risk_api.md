@@ -57,6 +57,18 @@ Run `python -m services.backend.app.database.init_db` once against an existing
 backend database before using the route. This adds the event table without
 changing existing session rows.
 
+## Attention mode
+
+A scoped-input report may carry an optional `"attention": true` (a strict
+boolean, default false). The desktop sets it for windows observed in the first
+minutes after a long idle gap. When the AI-07 policy is on, one fresh scored
+elevated window with a profile then restricts a trusted session instead of a
+sustained sequence. The same cooldown applies. The audit entry
+`SESSION_MARKED_SUSPICIOUS` records `ATTENTION_MODE_BEHAVIORAL_MISMATCH` with one
+valid window. The flag can only make the decision stricter: low, unscored and
+playback reports are unaffected, and `deterministic-playback` with the flag is
+rejected. See [system input monitoring](../docs/system-input-monitoring.md).
+
 ## BE-12 session policy
 
 By default, an accepted fresh, scored, elevated scoped-input report restricts a

@@ -29,6 +29,9 @@ class BehavioralRiskEventRequest(BaseModel):
     source: Literal["scoped-input", "deterministic-playback"]
     quality: Literal["scored", "insufficient_data", "collector_error", "profile_unavailable"]
     risk_level: Literal["low", "elevated"] | None = None
+    # Set by the desktop after a long idle gap. It can only make detection
+    # stricter (one elevated window instead of several), never looser.
+    attention: Annotated[bool, Field(strict=True)] = False
 
     @field_validator("observed_at", mode="before")
     @classmethod
@@ -44,6 +47,8 @@ class BehavioralRiskEventRequest(BaseModel):
                 raise ValueError("Scored reports require a profile and risk level")
         elif self.risk_level is not None:
             raise ValueError("Only scored reports may declare a risk level")
+        if self.attention and self.source != "scoped-input":
+            raise ValueError("Only scoped input may request attention mode")
         return self
 
 
