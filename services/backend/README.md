@@ -1,117 +1,84 @@
-# Backend
+# Aegis Vault backend
 
-FastAPI backend using SQLAlchemy and SQLite.
-Python 3.11 or newer is required.
+Run from the repository root. The project requires Python 3.11+. These commands
+were checked on macOS arm64 with Python 3.12 and Node 24. Node 22+ enables the
+WebCrypto interoperability test. Without it pytest reports a skip. SQLite ships
+with the tested Python build. No external database, desktop, sensor or model
+server is required.
 
-Run all commands from the repository root.
+## Install
 
-## Installation
-
-```powershell
-python -m pip install -r services/backend/requirements.txt
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r services/backend/requirements.txt 'cryptography>=50' argon2-cffi httpx pytest PyYAML
 ```
 
-## Configuration
+## Verify a fresh backend
 
-If `.env` does not exist, copy the example configuration:
-
-```powershell
-Copy-Item .env.example .env
+```sh
+python scripts/verify_backend.py
 ```
 
-Configuration:
+The runner overrides DATABASE_URL, disables dotenv loading, initializes a new
+temporary SQLite file and starts Uvicorn on an OS-assigned loopback port. It
+checks GET /health and stops the child before running the API, device, policy,
+session authority and contract suites through pytest. The integration fixtures
+use their own SQLite files and FastAPI TestClient. The runner removes its
+temporary directory on exit. Its inherited socket requires POSIX file descriptor
+support. Allow localhost binding when running in a sandbox.
 
-```dotenv
-DATABASE_URL=sqlite:///./backend.db
+Expect `Database tables created.`, HTTP 200 for health, server shutdown and
+a pytest summary. The [recorded run](../../docs/backend-test-report.md) had
+342 passes and one deprecation warning. A failed startup or test returns a
+nonzero exit status.
+
+To run only the two signed workflows, or the wider integration selection
+without starting a listener, use the following commands in a fresh shell
+with the environment activated and the default legacy policy.
+
+```sh
+python -m pytest -q tests/integration/test_backend_workflow.py::test_signed_recovery
+python -m pytest -q tests/integration/test_backend_workflow.py tests/integration/test_device_pairing.py tests/integration/test_behavioral_risk_api.py tests/integration/test_device_acceptance.py
 ```
 
-Existing environment variables take precedence over `.env`.
-The default SQLite database is created in the working directory.
-Local `.env` and database files must not be committed.
+## Run a local development server
 
-## Running
+Use a new database path for development. The default is `sqlite:///./backend.db`.
+A root .env is optional. Exported values override it. Keep databases, .env,
+pairing codes and bearer tokens out of source control.
 
-```powershell
-python -m uvicorn services.backend.app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-## Health Check
-
-Open http://127.0.0.1:8000/health
-
-Successful response:
-
-```json
-{"status":"ok","database":"ok"}
-```
-
-Startup fails if the database connection cannot be established.
-If the database becomes unavailable after startup, `/health` returns HTTP 503.
-
-API documentation: http://127.0.0.1:8000/docs
-
-
-## Tests
-
-Install test dependencies:
-
-```powershell
-python -m pip install pytest httpx
-```
-
-Run the backend health tests from the repository root:
-
-```powershell
-python -m pytest tests/integration/test_backend_health.py -v
-```
-
-Tests use a temporary SQLite database and cover successful health checks
-and database connection failures.
-## Database Initialization
-
-Run from the repository root:
-
-```powershell
+```sh
+export DATABASE_URL=sqlite:///./aegis-local.db
 python -m services.backend.app.database.init_db
+python -m uvicorn services.backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Creates missing tables without deleting existing records.
-This command does not migrate or update existing table definitions.
+Initialization creates missing tables and adds a few legacy challenge and
+session columns. It is not a general migration system. Back up existing data
+before using an older schema. SQLite foreign keys are enabled on application
+connections. Use the same directory and URL for initialization and serving.
 
-## Database Models
+Check <http://127.0.0.1:8000/health> for `{"status":"ok","database":"ok"}`.
+Startup checks connectivity. Health returns 503 if the database subsequently
+becomes unavailable. If port 8000 is occupied, use `--port 8001` and update
+the client URL. For missing tables check DATABASE_URL and run initialization
+before startup. Stop the server with Ctrl-C.
 
-- User: user identity and enrollment status.
-- Device: owner, public key, pairing status, and revocation time.
-- Session: owner, state, expiration, and re-authentication timestamps.
-- AuthChallenge: user, device, session, purpose, expiration, and consumption time.
-- SecurityEvent: event details and optional session reference.
-- BehavioralRiskEvent: validated session-bound risk and quality reports.
-  See the [behavioral risk API contract](../../contracts/behavioral_risk_api.md).
+## Authentication and policy
 
-SQLite foreign key enforcement is enabled for application connections.
-Cross-record ownership checks and authentication policies must also be
-enforced by the authentication service.
+See [the HTTP contract](../../contracts/auth.openapi.yaml) for request bodies,
+conditional bearer requirements and error responses. FastAPI also serves
+/docs and /redoc. Register a synthetic display name, pair with the single-use
+code and device public key, then sign a fresh login challenge. Keep signing
+keys on the device. Use the returned session token for status, risk and logout.
+The server never needs a Vault passphrase or biometric sample.
 
-Enrollment and pairing statuses currently default to PENDING.
-New sessions default to LOCKED; state transition rules are defined in BE-04.
-
-Device private keys, vault passwords, decryption keys, and real biometric
-templates must not be stored in these models.
-Security event metadata must be sanitized before insertion.
-
-All model timestamps accept timezone-aware datetimes, normalize them to
-UTC for storage, and return timezone-aware UTC values when loaded.
-Datetimes without a timezone are rejected. Nullable timestamps remain
-`None`. This uses the existing DATETIME columns without a schema change.
-Existing timezone-naive database values are interpreted as UTC; older
-values written in another timezone require a separate data correction.
-
-## Database Tests
-
-```powershell
-python -m pytest tests/integration/test_database_models.py -v
-```
-
-Tests use a temporary SQLite database and cover table creation,
-related records, foreign key enforcement, duplicate user IDs, UTC timestamp
-round trips, and rejection of timestamps without a timezone.
+The default AI07_POLICY_MODE is legacy. One fresh elevated scored window
+restricts a trusted session. Set AI07_POLICY_MODE=multi-window before startup
+to use sustained evidence (AI07_REQUIRED_WINDOWS=3, AI07_WINDOW_SECONDS=90,
+AI07_COOLDOWN_SECONDS=30 by default). Optional scoped-input attention can
+trigger on one elevated scored window subject to cooldown. See the
+[risk contract](../../contracts/behavioral_risk_api.md). Step-up can also
+request a fresh fingerprint. Signed recovery requires the original bearer and
+device, preserves expiry and leaves local Vault unlocking to the desktop.
