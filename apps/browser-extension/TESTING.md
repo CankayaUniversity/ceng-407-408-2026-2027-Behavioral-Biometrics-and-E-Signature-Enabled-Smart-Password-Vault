@@ -132,6 +132,22 @@ the vault as usual.
 Details are in `docs/system-input-monitoring.md`.
 
 
+## 4d. Attention mode (demo timing)
+
+Start the desktop app with short times and turn monitoring on (section 4c):
+
+```sh
+HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_ATTENTION_MS=60000 HEISENBERG_PYTHON=<repo>/.venv/bin/python npm run desktop:start
+```
+
+| # | Do | Expect |
+|---|---|---|
+| A1 | Do not touch the keyboard or mouse for 20 seconds. | Nothing changes yet. |
+| A2 | Move the mouse. Open a demo portal and click **Username**. | A notice says Heisenberg is checking that it is you. Nothing is filled. The menu shows `Attention: confirming it is you`. |
+| A3 | Wait 60 seconds without typing, then try again. | Autofill works again. |
+| A4 | Repeat A1. Type about 100 keys with your normal rhythm in any app, then try autofill. | A match ends attention early and autofill works. |
+| A5 | Repeat A1. Let someone else type about 100 keys. | The session becomes restricted. The app asks for a fresh fingerprint. Needs an enrolled timing profile. |
+
 ## 5. When something does not work
 
 | You see | Try |

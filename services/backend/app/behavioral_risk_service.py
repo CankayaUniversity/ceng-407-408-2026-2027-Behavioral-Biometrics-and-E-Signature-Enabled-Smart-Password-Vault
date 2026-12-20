@@ -41,6 +41,28 @@ def _restriction_evidence(
         return {"reason_code": "ELEVATED_BEHAVIORAL_RISK"}
     if session.state != "TRUSTED":
         return None
+    last_detection = db.scalar(
+        select(SecurityEvent.timestamp)
+        .where(
+            SecurityEvent.session_id == session.session_id,
+            SecurityEvent.event_type == "SESSION_MARKED_SUSPICIOUS",
+        )
+        .order_by(SecurityEvent.timestamp.desc())
+        .limit(1)
+    )
+    if report.attention:
+        # After a long idle gap one scored mismatch is enough. The normal
+        # cooldown still applies so a reported window cannot repeat the alarm.
+        if last_detection is not None and now < last_detection + timedelta(seconds=policy.cooldown_seconds):
+            return None
+        if report.profile_id is None:
+            return None
+        return {
+            "reason_code": "ATTENTION_MODE_BEHAVIORAL_MISMATCH",
+            "valid_windows": 1,
+            "sequence": report.sequence,
+            "evidence_elapsed_ms": 0,
+        }
     event = BehavioralRiskEvent
     preceding = db.execute(
         select(
@@ -50,15 +72,6 @@ def _restriction_evidence(
         .where(event.session_id == session.session_id)
         .order_by(event.sequence.desc())
         .limit(policy.required_windows - 1)
-    )
-    last_detection = db.scalar(
-        select(SecurityEvent.timestamp)
-        .where(
-            SecurityEvent.session_id == session.session_id,
-            SecurityEvent.event_type == "SESSION_MARKED_SUSPICIOUS",
-        )
-        .order_by(SecurityEvent.timestamp.desc())
-        .limit(1)
     )
     current = RiskWindow(
         report.sequence, str(report.window_id), str(report.profile_id),

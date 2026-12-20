@@ -46,6 +46,7 @@ class RiskEventBuilder:
         *,
         observed_at: datetime,
         profile_id: str | None = None,
+        attention: bool = False,
     ) -> dict | None:
         """Build an event for a completed observation or collector failure."""
         status = result["status"]
@@ -86,6 +87,8 @@ class RiskEventBuilder:
             event["profile_id"] = str(UUID(profile_id))
         if risk_level is not None:
             event["risk_level"] = risk_level
+        if attention:
+            event["attention"] = True
 
         self._sequence += 1
         self._last_observed_at = timestamp

@@ -20,11 +20,12 @@ function createTray({ electron, view, showWindow, lockVault, toggleMonitor, quit
   function render() {
     const state = view()
     const session = state.authenticated ? "Session: trusted" : "Session: signed out"
-    tray.setToolTip(`Heisenberg Vault · ${session.toLowerCase()}`)
+    tray.setToolTip(`Heisenberg Vault · ${session.toLowerCase()}${state.attention ? " · confirming it is you" : ""}`)
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: "Heisenberg Vault", enabled: false },
       { label: session, enabled: false },
       { label: MONITOR_LABEL[state.monitor] || MONITOR_LABEL.off, enabled: false },
+      ...(state.attention ? [{ label: "Attention: confirming it is you", enabled: false }] : []),
       { type: "separator" },
       { label: "Open Heisenberg Vault", click: showWindow },
       { label: "Lock vault", click: lockVault },

@@ -20,7 +20,9 @@ function siteOrigin(value) {
   }
 }
 
-function createAutofillHandler(vault, blocked) {
+// `verificationNeeded` is true while the person at the keyboard is not yet
+// confirmed (attention mode). Nothing is released until it clears.
+function createAutofillHandler(vault, blocked, verificationNeeded = () => false) {
   const tickets = new Map()
   const current = generation =>
     !blocked() && vault.enforceLocalPolicy() && generation === vault.generation
@@ -31,6 +33,7 @@ function createAutofillHandler(vault, blocked) {
         !["list", "fill"].includes(request.action)) return fail("INVALID_REQUEST")
     const generation = vault.generation
     if (!current(generation)) return fail("VAULT_LOCKED")
+    if (verificationNeeded()) return fail("VERIFICATION_NEEDED")
 
     if (request.action === "list") {
       const response = await vault.call("list")
@@ -60,6 +63,7 @@ function createAutofillHandler(vault, blocked) {
     const response = await vault.call("get", { record_id: request.record_id })
     if (!response.ok) return fail(response.code)
     if (!current(generation) || selection.expires <= Date.now()) return fail("VAULT_LOCKED")
+    if (verificationNeeded()) return fail("VERIFICATION_NEEDED")
     if (siteOrigin(response.result.url) !== origin) return fail("ORIGIN_MISMATCH")
     return {
       ok: true,
