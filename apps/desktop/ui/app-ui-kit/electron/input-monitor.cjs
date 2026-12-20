@@ -81,7 +81,12 @@ class InputMonitorBridge {
         this.onSamples(message.samples)
       } else if (message.type === "activity" && Number.isFinite(message.idle_ms)) {
         this.lastActivityAt = Date.now() - message.idle_ms
-        this.onActivity({ keys: message.keys | 0, mouse: message.mouse | 0, idleMs: message.idle_ms })
+        this.onActivity({
+          keys: message.keys | 0,
+          mouse: message.mouse | 0,
+          idleMs: message.idle_ms,
+          progress: Number.isInteger(message.progress) ? Math.min(Math.max(message.progress, 0), 100) : 0,
+        })
       }
     })
     const ended = () => {

@@ -28,24 +28,47 @@ Idle time is system-wide: no key, mouse or scroll event anywhere.
 | Idle | What happens |
 |---|---|
 | under 2 minutes | Normal. Several elevated windows in a row are needed to restrict the session. |
-| 2 minutes, then input returns | Attention mode for 2 minutes. One elevated window is enough to restrict the session (it then follows the normal recovery: fresh fingerprint, three attempts, then revoked). |
+| 2 minutes, then input returns | Attention mode. One elevated window is enough to restrict the session (it then follows the normal recovery: fresh fingerprint, three attempts, then revoked). |
 | 5 minutes | The vault locks (existing behavior, now measured system-wide). |
 
-While attention mode is on, autofill releases nothing and the extension says
-Heisenberg is checking that it is you. A window that matches the owner's
-profile ends attention mode at once. Otherwise it ends after 2 minutes.
+While attention mode is on, autofill releases nothing. **It only ends with
+evidence, never with time:**
+
+- a window of about 100 keys that matches the owner's typing profile, or
+- a fresh fingerprint.
+
+Asking to fill while attention is on (clicking a login field, or **Verify with
+fingerprint now** in the menu bar entry) asks the backend for a step-up
+(`POST /v1/sessions/{id}/step-up`). That moves the session to the same
+restricted state a behavioral restriction uses, the Heisenberg window comes
+forward and the person scans a fingerprint. The existing recovery applies: three
+attempts, then the session is revoked. The master password is needed again to
+unlock the vault afterwards, as after any restriction. The menu bar entry shows
+`Typing check: n/100 keys` while attention is on.
+
+A restriction that happens during attention, or right after a step-up, is
+uncertain evidence (one window is enough, and the typing model is sensitive to
+typing speed). The person then has a grace period of 30 seconds to scan a
+fingerprint before the browser extension signs out the sites it filled. A fingerprint inside
+that time changes nothing on those sites. Any other restriction, and sign-out,
+revocation or expiry, close the sites at once.
 
 For a demonstration the times can be shortened with environment variables, in
-milliseconds (5 000 to 3 600 000, otherwise the default is used):
+milliseconds (5 000 to 3 600 000, otherwise the default is used). The grace
+period accepts up to 600 000:
 
 ```sh
-HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_ATTENTION_MS=60000 npm run desktop:start
+HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_STEPUP_GRACE_MS=20000 npm run desktop:start
 ```
 
+`HEISENBERG_ATTENTION_MS` from the first version is no longer used.
+
 Limits: attention mode only exists while monitoring is on. A takeover with no
-idle gap is caught only by the normal multi-window policy (about 77 seconds of
-continuous typing in the offline evaluation). A person who types too little in
-attention mode to fill a window gets no match and waits for it to expire.
+idle gap is caught only by the normal multi-window policy. Someone who only
+uses the mouse, or types fewer than about 100 keys, is not judged by the typing
+model, but cannot get a password out of the vault without a fingerprint. Sites
+that were already open stay open until the grace period ends or the session is
+restricted.
 
 ## Ending browser sessions when the session is lost
 

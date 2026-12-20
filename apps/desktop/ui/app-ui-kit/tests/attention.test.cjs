@@ -6,75 +6,65 @@ const { createAutofillHandler } = require("../electron/autofill.cjs")
 const second = 1000
 // Simulates one tick per second. `idle` is what getSystemIdleTime would report.
 function run(tracker, steps) {
-  let now = 0
   const seen = []
-  for (const idle of steps) {
-    now += second
-    seen.push(tracker.update(idle, now))
-  }
-  return { seen, now }
+  for (const idle of steps) seen.push(tracker.update(idle))
+  return seen
 }
 
 test("short pauses never start attention mode", () => {
-  const tracker = new AttentionTracker({ idleMs: 120 * second, attentionMs: 120 * second })
-  const { seen } = run(tracker, [0, 30 * second, 60 * second, 90 * second, 0, 0])
+  const tracker = new AttentionTracker({ idleMs: 120 * second })
+  const seen = run(tracker, [0, 30 * second, 60 * second, 90 * second, 0, 0])
   assert.equal(seen.some(Boolean), false)
 })
 
-test("input after a long idle gap starts attention mode for a limited time", () => {
-  const tracker = new AttentionTracker({ idleMs: 10 * second, attentionMs: 5 * second })
-  const { seen, now } = run(tracker, [2000, 6000, 12000, 14000, 0, 1000, 2000, 3000, 4000, 5000, 6000, 7000])
-  // Active from the first tick with input, for 5 seconds.
-  assert.deepEqual(seen, [false, false, false, false, true, true, true, true, true, false, false, false])
-  assert.equal(tracker.active(now), false)
+test("input after a long idle gap starts attention mode", () => {
+  const tracker = new AttentionTracker({ idleMs: 10 * second })
+  const seen = run(tracker, [2000, 6000, 12000, 14000, 0, 1000])
+  assert.deepEqual(seen, [false, false, false, false, true, true])
+})
+
+test("time passing never ends attention mode", () => {
+  const tracker = new AttentionTracker({ idleMs: 10 * second })
+  run(tracker, [11000, 0])
+  // Ten minutes of ordinary input without any evidence.
+  const seen = run(tracker, Array.from({ length: 600 }, (_, i) => (i % 3) * 500))
+  assert.equal(seen.every(Boolean), true)
+  assert.equal(tracker.active(), true)
 })
 
 test("idle alone does not start attention, only the return of input does", () => {
-  const tracker = new AttentionTracker({ idleMs: 10 * second, attentionMs: 30 * second })
-  const { seen } = run(tracker, [11000, 12000, 13000, 14000])
+  const tracker = new AttentionTracker({ idleMs: 10 * second })
+  const seen = run(tracker, [11000, 12000, 13000, 14000])
   assert.equal(seen.some(Boolean), false)
 })
 
-test("a matching window ends attention mode early", () => {
-  const tracker = new AttentionTracker({ idleMs: 10 * second, attentionMs: 60 * second })
-  const { now } = run(tracker, [11000, 0])
-  assert.equal(tracker.active(now), true)
+test("a matching window or a fresh fingerprint ends attention mode", () => {
+  const tracker = new AttentionTracker({ idleMs: 10 * second })
+  run(tracker, [11000, 0])
+  assert.equal(tracker.active(), true)
   tracker.confirm()
-  assert.equal(tracker.active(now), false)
+  assert.equal(tracker.active(), false)
   // A new long gap arms it again.
-  const next = run(tracker, [11000, 0])
-  assert.equal(tracker.active(next.now + now), true)
+  run(tracker, [11000, 0])
+  assert.equal(tracker.active(), true)
 })
 
 test("bad readings are ignored and reset clears everything", () => {
-  const tracker = new AttentionTracker({ idleMs: 10 * second, attentionMs: 60 * second })
-  assert.equal(tracker.update(NaN, 1000), false)
-  assert.equal(tracker.update(-5, 2000), false)
+  const tracker = new AttentionTracker({ idleMs: 10 * second })
+  assert.equal(tracker.update(NaN), false)
+  assert.equal(tracker.update(-5), false)
   run(tracker, [11000, 0])
   tracker.reset()
-  assert.equal(tracker.active(5000), false)
+  assert.equal(tracker.active(), false)
 })
 
-test("remaining time counts down", () => {
-  const tracker = new AttentionTracker({ idleMs: 10 * second, attentionMs: 10 * second })
-  tracker.update(11000, 1000)
-  tracker.update(0, 2000)
-  assert.equal(tracker.remainingMs(2000), 10000)
-  assert.equal(tracker.remainingMs(7000), 5000)
-  assert.equal(tracker.remainingMs(13000), 0)
-})
-
-test("settings come from the environment and fall back when invalid", () => {
-  assert.deepEqual(settingsFromEnvironment({}), { idleMs: 120000, attentionMs: 120000 })
-  assert.deepEqual(
-    settingsFromEnvironment({ HEISENBERG_ATTENTION_IDLE_MS: "15000", HEISENBERG_ATTENTION_MS: "60000" }),
-    { idleMs: 15000, attentionMs: 60000 })
-  assert.deepEqual(
-    settingsFromEnvironment({ HEISENBERG_ATTENTION_IDLE_MS: "10", HEISENBERG_ATTENTION_MS: "soon" }),
-    { idleMs: 120000, attentionMs: 120000 })
-  assert.deepEqual(
-    settingsFromEnvironment({ HEISENBERG_ATTENTION_IDLE_MS: "99999999999" }),
-    { idleMs: 120000, attentionMs: 120000 })
+test("the idle threshold comes from the environment and falls back when invalid", () => {
+  assert.deepEqual(settingsFromEnvironment({}), { idleMs: 120000 })
+  assert.deepEqual(settingsFromEnvironment({ HEISENBERG_ATTENTION_IDLE_MS: "15000" }), { idleMs: 15000 })
+  assert.deepEqual(settingsFromEnvironment({ HEISENBERG_ATTENTION_IDLE_MS: "10" }), { idleMs: 120000 })
+  assert.deepEqual(settingsFromEnvironment({ HEISENBERG_ATTENTION_IDLE_MS: "99999999999" }), { idleMs: 120000 })
+  // The old attention length setting no longer does anything.
+  assert.deepEqual(settingsFromEnvironment({ HEISENBERG_ATTENTION_MS: "60000" }), { idleMs: 120000 })
 })
 
 const origin = "https://login.example.test"

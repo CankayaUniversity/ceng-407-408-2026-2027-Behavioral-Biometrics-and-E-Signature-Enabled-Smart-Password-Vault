@@ -5,6 +5,7 @@ class LiveBehaviorBridge {
     this.generation = 0
     this.active = false
     this.authenticated = false
+    this.state = "SIGNED_OUT"
     this.onSessionLost = () => {}
     this.pending = 0
     this.tail = Promise.resolve()
@@ -23,6 +24,7 @@ class LiveBehaviorBridge {
         "auth-reauth_begin",
         "auth-reauth_verify",
         "auth-reauth_cancel",
+        "auth-step_up",
         "login",
         "status",
         "start",
@@ -82,6 +84,7 @@ class LiveBehaviorBridge {
           if (typeof result.authenticated === "boolean") {
             const lost = this.authenticated && !result.authenticated
             this.authenticated = result.authenticated
+            if (typeof result.state === "string") this.state = result.state
             if (lost && !command.startsWith("auth-")) this.onSessionLost()
           }
           if ("capture_active" in result)

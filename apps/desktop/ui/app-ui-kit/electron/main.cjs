@@ -12,7 +12,8 @@ const fs = require("node:fs");
 const { randomBytes } = require("node:crypto");
 const { InputMonitorBridge } = require("./input-monitor.cjs");
 const { createTray } = require("./tray.cjs");
-const { AttentionTracker, settingsFromEnvironment } = require("./attention.cjs");
+const { SessionWatch, RESTRICTED } = require("./session-watch.cjs");
+const { AttentionTracker, settingsFromEnvironment, stepUpGraceMs } = require("./attention.cjs");
 
 const VAULT_IDLE_MS = 5 * 60 * 1000;
 const DEV_URL = "http://127.0.0.1:5173";
@@ -103,7 +104,13 @@ function createWindow() {
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
   if (process.platform === "darwin" && (defaultUserData || process.env.HEISENBERG_AUTOFILL_DIRECTORY)) {
     const blocked = () => window.isDestroyed() || vaultAuthorizationPending();
-    void startAutofill(createAutofillHandler(vault, blocked, () => verificationNeeded(), () => sessionStatus()))
+    // While attention is on, asking to fill is what asks for a fingerprint.
+    const fillGate = () => {
+      const needed = verificationNeeded();
+      if (needed) requestStepUp();
+      return needed;
+    };
+    void startAutofill(createAutofillHandler(vault, blocked, fillGate, () => sessionStatus()))
       .then(stop => {
         if (window.isDestroyed()) stop();
         else stopAutofill = stop;
@@ -128,19 +135,44 @@ function createWindow() {
   // The browser extension asks for this to end the sessions it filled when the
   // desktop session stops being trusted (restricted, revoked, expired, signed out).
   const epoch = randomBytes(8).toString("hex");
-  let restrictionId = 0;
-  let wasTrusted = false;
+  const watch = new SessionWatch({ graceMs: stepUpGraceMs() });
   const sessionStatus = () => ({
     state: live.authenticated ? "trusted" : "restricted",
-    restrictionId,
+    restrictionId: watch.restrictionId,
     epoch,
   });
+  let stepUpInFlight = false;
+  let stepUpAt = -Infinity;
+  let typingProgress = 0;
+  const showMainWindow = () => {
+    if (window.isDestroyed()) return;
+    window.show();
+    window.focus();
+  };
+  // Ask the backend for a fresh fingerprint. It only ever makes the session
+  // stricter; the person recovers through the normal fingerprint sign-in.
+  const requestStepUp = () => {
+    if (stepUpInFlight || live.authenticated !== true) return;
+    stepUpInFlight = true;
+    stepUpAt = performance.now();
+    void live.call("auth-step_up").then(result => {
+      if (result?.authenticated === false && RESTRICTED.has(result.state)) {
+        live.onSessionLost();
+        showMainWindow();
+      }
+    }).finally(() => { stepUpInFlight = false; });
+  };
   const idleTimer = setInterval(() => {
-    const trusted = live.authenticated === true;
-    if (wasTrusted && !trusted) restrictionId++;
-    wasTrusted = trusted;
+    const { ownerBack } = watch.update({
+      trusted: live.authenticated === true,
+      state: live.state,
+      attentionActive: attention.active(),
+      stepUpAt,
+      now: performance.now(),
+    });
+    if (ownerBack) attention.confirm(); // a fresh fingerprint is evidence
     const idleMs = syncSystemIdle();
-    if (monitorEnabled && idleMs !== null) attention.update(idleMs, performance.now());
+    if (monitorEnabled && idleMs !== null) attention.update(idleMs);
     else if (!monitorEnabled) attention.reset();
     checkVaultPolicy();
     refreshTray();
@@ -342,6 +374,8 @@ function createWindow() {
     monitor: monitor.state,
     monitorEnabled,
     attention: verificationNeeded(),
+    progress: typingProgress,
+    restricted: RESTRICTED.has(live.state),
   });
   const refreshTray = () => {
     const view = trayState();
@@ -351,6 +385,10 @@ function createWindow() {
     tray?.refresh();
   };
   monitor.onState = refreshTray;
+  monitor.onActivity = ({ progress }) => {
+    typingProgress = progress;
+    refreshTray();
+  };
   monitor.onSamples = samples => {
     if (!monitorEnabled || !live.active) return;
     const inAttention = attention.active(performance.now());
@@ -399,7 +437,8 @@ function createWindow() {
     tray = createTray({
       electron: require("electron"),
       view: trayState,
-      showWindow: () => { if (!window.isDestroyed()) { window.show(); window.focus(); } },
+      showWindow: showMainWindow,
+      verifyNow: () => { if (live.authenticated) requestStepUp(); else showMainWindow(); },
       lockVault: () => { void vault.retire(); },
       toggleMonitor,
       quit: () => app.quit(),

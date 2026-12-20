@@ -21,7 +21,12 @@ from ..schemas.behavioral_risk import (
     BehavioralRiskEventResponse,
 )
 from ..schemas.session import SessionResponse
-from ..session_service import NONTERMINAL_STATES, get_session_for_user, revoke_session_for_user
+from ..session_service import (
+    NONTERMINAL_STATES,
+    get_session_for_user,
+    require_step_up,
+    revoke_session_for_user,
+)
 
 
 router = APIRouter(prefix="/v1/sessions", tags=["sessions"])
@@ -134,6 +139,29 @@ def revoke_session(session_id: str, credentials: BearerCredentials):
                 return unauthorized(db)
 
             return SessionResponse.model_validate(revoked, from_attributes=True)
+    except SQLAlchemyError:
+        return internal_error()
+
+
+@router.post("/{session_id}/step-up", response_model=SessionResponse)
+def request_step_up(session_id: str, credentials: BearerCredentials):
+    """Require a fresh fingerprint before the session is trusted again.
+
+    The call can only restrict the session, never widen it.
+    """
+    try:
+        with SessionLocal.begin() as db:
+            session = authorized_session(db, session_id, credentials)
+            if session is None:
+                return unauthorized(db)
+
+            restricted = require_step_up(
+                db, session_id=session_id, owner_id=session.user_id
+            )
+            if restricted is None:
+                return unauthorized(db)
+
+            return SessionResponse.model_validate(restricted, from_attributes=True)
     except SQLAlchemyError:
         return internal_error()
 

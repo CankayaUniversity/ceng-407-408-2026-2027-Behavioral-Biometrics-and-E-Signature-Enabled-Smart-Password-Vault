@@ -7,7 +7,8 @@ events are only counted.
 Output is one JSON object per line on stdout:
   {"type": "ready", "permission": "granted"|"denied"|"unknown"|"unsupported"}
   {"type": "samples", "samples": [{dwell_ms, down_down_ms, flight_ms}, ...]}  (100 per message)
-  {"type": "activity", "keys": n, "mouse": n, "idle_ms": n}   (every second)
+  {"type": "activity", "keys": n, "mouse": n, "idle_ms": n, "progress": n}   (every second)
+      progress = samples collected toward the next 100-sample window
   {"type": "error", "code": "..."}
 The process stops when stdin closes, so it never outlives the desktop app.
 """
@@ -155,7 +156,8 @@ class InputMonitor:
             keys, mouse = self.keys, self.mouse
             self.keys = self.mouse = 0
             idle_ms = int((self.clock() - self.last_input) / 1e6)
-        self.emit({"type": "activity", "keys": keys, "mouse": mouse, "idle_ms": idle_ms})
+            progress = len(self.buffer)
+        self.emit({"type": "activity", "keys": keys, "mouse": mouse, "idle_ms": idle_ms, "progress": progress})
 
     def start(self):
         if self._listeners is not None:
