@@ -44,7 +44,7 @@ def portals(ports):
     spec = (
         ("mail", "Kampüs Posta", "demo_mail_sid"),
         ("webonline", "Webonline", "demo_webonline_sid"),
-        ("sql", "SQL Yönetim Paneli", "demo_sql_sid"),
+        ("sql", "SQL Öğrenci Bilgi Sistemi", "demo_sql_sid"),
     )
     return tuple(
         Portal(key, title, port, accounts[key]["username"], accounts[key]["password"], cookie)

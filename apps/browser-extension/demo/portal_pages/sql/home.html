@@ -3,13 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SQL Yönetim Paneli · kampus_db</title>
+  <title>SQL Öğrenci Bilgi Sistemi · Ana sayfa</title>
   <link rel="stylesheet" href="/static/portal.css">
 </head>
 <body class="app">
   <header class="top">
-    <div class="brand"><span class="mark">&gt;_</span> SQL Yönetim Paneli</div>
-    <span class="badge prod">CANLI · kampus_db (demo)</span>
+    <div class="brand"><span class="mark">SQL</span> Öğrenci Bilgi Sistemi</div>
     <div class="who">
       <span id="session-state" class="state">Oturum açık</span>
       <span class="name">{{user}}</span>
@@ -17,43 +16,59 @@
     </div>
   </header>
   <div class="layout">
-    <nav class="tree" aria-label="Şema">
-      <p class="cap">Şema</p>
-      <details open><summary>kampus_db</summary>
-        <ul>
-          <li><b>ogrenciler</b><span>1 842 satır</span></li>
-          <li><b>dersler</b><span>214 satır</span></li>
-          <li><b>notlar</b><span>9 306 satır</span></li>
-          <li><b>kayitlar</b><span>6 120 satır</span></li>
-        </ul>
-      </details>
-      <p class="cap">Son sorgular</p>
-      <ol class="recent">
-        <li>SELECT COUNT(*) FROM ogrenciler</li>
-        <li>SELECT * FROM dersler LIMIT 10</li>
-      </ol>
+    <nav class="menu" aria-label="Menü">
+      <p class="cap">Akademik</p>
+      <a class="on" href="#">Ana sayfa</a>
+      <a href="#">Ders kaydı</a>
+      <a href="#">Ders programı</a>
+      <a href="#">Sınav takvimi</a>
+      <a href="#">Not belgesi</a>
+      <p class="cap">İşlemler</p>
+      <a href="#">Devam durumu</a>
+      <a href="#">Harç ve ödemeler</a>
+      <a href="#">Danışman onayı</a>
+      <a href="#">Kişisel bilgiler</a>
     </nav>
-    <section class="work">
-      <div class="editor">
-        <label for="query" class="cap">Sorgu</label>
-        <textarea id="query" spellcheck="false" rows="5">SELECT d.kod, d.ad, ROUND(AVG(n.puan), 1) AS ortalama
-FROM notlar n JOIN dersler d ON d.id = n.ders_id
-GROUP BY d.kod, d.ad
-ORDER BY ortalama DESC
-LIMIT 5;</textarea>
-        <div class="bar">
-          <button id="run" type="button">Çalıştır  ▶</button>
-          <span id="info" class="info">Hazır</span>
+    <main class="work">
+      <section class="profile">
+        <div>
+          <p class="cap">Öğrenci kartı</p>
+          <h1>Bilgisayar Mühendisliği · 4. sınıf</h1>
+          <p class="meta">Öğrenci no: {{user}} · Danışman: Dr. Öğr. Üyesi A. Yıldız · Durum: Aktif öğrenci</p>
         </div>
+        <dl class="stats">
+          <div><dt>Genel not ortalaması</dt><dd>3,42</dd></div>
+          <div><dt>Tamamlanan kredi</dt><dd>118 / 240 AKTS</dd></div>
+          <div><dt>Devamsızlık riski</dt><dd>Yok</dd></div>
+        </dl>
+      </section>
+      <div class="cols">
+        <section class="panel">
+          <h2>Bu dönemin dersleri</h2>
+          <table>
+            <thead><tr><th>Kod</th><th>Ders</th><th>AKTS</th><th>Devam</th></tr></thead>
+            <tbody>
+              <tr><td>CEN407</td><td>Bitirme Projesi I</td><td>6</td><td>%100</td></tr>
+              <tr><td>CEN305</td><td>Veri Tabanı Yönetimi</td><td>6</td><td>%92</td></tr>
+              <tr><td>CEN301</td><td>İşletim Sistemleri</td><td>6</td><td>%88</td></tr>
+              <tr><td>BG401</td><td>Bilgi Güvenliği</td><td>5</td><td>%96</td></tr>
+              <tr><td>CEN310</td><td>Yazılım Mühendisliği</td><td>5</td><td>%90</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section class="panel">
+          <h2>Bekleyen işlemler</h2>
+          <ul class="todo">
+            <li><b>Ders kaydı</b><span class="tag ok">Onaylandı</span></li>
+            <li><b>Harç ödemesi</b><span class="tag ok">Ödendi</span></li>
+            <li><b>Staj belgesi</b><span class="tag wait">Danışman onayında</span></li>
+            <li><b>Mezuniyet ön kontrolü</b><span class="tag wait">Sırada</span></li>
+          </ul>
+        </section>
       </div>
-      <div class="result">
-        <p class="cap">Sonuç</p>
-        <div id="out" class="empty">Henüz sorgu çalıştırılmadı.</div>
-      </div>
-    </section>
+    </main>
   </div>
-  <footer class="foot"><span>Bağlantı: kampus_db · salt okunur değil</span><span>Demo ortamı · yalnızca sahte veri</span></footer>
+  <footer class="foot"><span>Kayıt dönemi: 2026–2027 Güz</span><span>Demo ortamı · yalnızca sahte veri</span></footer>
   <script src="/static/portal.js"></script>
-  <script src="/static/portal-page.js"></script>
 </body>
 </html>
