@@ -85,8 +85,8 @@ last lines of the backend log.
 ## 4b. Demo portals (sign-in and takeover demo)
 
 Three fictional portals for the presentation scenario: a campus mail
-(`Kampüs Posta`), a student portal (`Webonline`) and a database admin panel
-(`SQL Yönetim Paneli`). Each is its own origin with a real login and a session
+(`Kampüs Posta`), a student portal (`Webonline`) and a student information system
+(`SQL Öğrenci Bilgi Sistemi`). Each is its own origin with a real login and a session
 cookie. All data is synthetic and nothing leaves this machine.
 
 ```sh
@@ -105,7 +105,7 @@ addresses.
 | # | Do | Expect |
 |---|---|---|
 | P1 | Open each portal and click **Username**. | The list shows that portal's entry. |
-| P2 | Choose it with the arrow keys and Enter, then press **Giriş yap** (**Bağlan** on SQL). | Both fields fill. The portal opens and shows `Oturum açık`. |
+| P2 | Choose it with the arrow keys and Enter, then press **Giriş yap**. | Both fields fill. The portal opens and shows `Oturum açık`. |
 | P3 | Click **Çıkış**. | You land on the login page with `Çıkış yaptınız`. |
 | P4 | Sign in again, then delete the portal's session cookie in the browser developer tools. | Within about 2 seconds the page shows `Oturum sonlandırıldı` and returns to the login page with a notice. |
 

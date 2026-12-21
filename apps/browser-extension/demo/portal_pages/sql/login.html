@@ -3,23 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SQL Yönetim Paneli · Giriş</title>
+  <title>SQL Öğrenci Bilgi Sistemi · Giriş</title>
   <link rel="stylesheet" href="/static/portal.css">
 </head>
 <body class="login">
   <main class="shell">
     <section class="card">
-      <div class="brand"><span class="mark">&gt;_</span> SQL Yönetim Paneli</div>
-      <p class="badge prod">CANLI VERİ TABANI (demo)</p>
-      <h1>Yönetici girişi</h1>
-      <p class="sub">Bu panel kampüs veri tabanına doğrudan erişim sağlar. Tüm sorgular kaydedilir.</p>
+      <div class="brand"><span class="mark">SQL</span> Öğrenci Bilgi Sistemi</div>
+      <h1>Giriş</h1>
+      <p class="sub">Kayıt, not ve devam bilgilerinize ulaşmak için öğrenci numaranızla giriş yapın.</p>
       {{notice}}
       <form method="post" action="/login">
-        <label for="username">Kullanıcı adı</label>
+        <label for="username">Öğrenci numarası</label>
         <input id="username" name="username" autocomplete="username" spellcheck="false" required>
         <label for="password">Parola</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
-        <button type="submit">Bağlan</button>
+        <button type="submit">Giriş yap</button>
       </form>
       <p class="demo">Demo ortamı · yalnızca sahte veri</p>
     </section>
