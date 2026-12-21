@@ -1,6 +1,7 @@
 import SwiftUI
 import CryptoKit
 import LocalAuthentication
+import UniformTypeIdentifiers
 
 @main
 struct HeisenbergApp: App {
@@ -84,6 +85,26 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Fallback while the AutoFill provider cannot be signed: copy one value after a fresh
+    /// biometric check. The pasteboard item stays on this device and expires on its own.
+    func copy(_ row: Entry, password: Bool) {
+        guard revision > 0, !busy, rows.contains(where: { $0.id == row.id }) else { return }
+        let value = password ? row.password : row.username
+        guard !value.isEmpty else { message = "Nothing to copy."; return }
+        let stamp = epoch
+        Task {
+            let allowed = (try? await LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                           localizedReason: password ? "Copy this password" : "Copy this username")) ?? false
+            guard stamp == epoch, revision > 0, allowed else { message = "Not copied. Biometrics were not confirmed."; return }
+            let seconds = password ? Store.passwordSeconds : Store.usernameSeconds
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value]],
+                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(seconds)])
+            message = (password ? "Password" : "Username") + " copied. It clears in \(Int(seconds)) seconds."
+        }
+    }
+    static let passwordSeconds = 30.0
+    static let usernameSeconds = 120.0
+
     func save(_ row: Entry, delete: Bool = false) {
         guard let (api, login) = current, !busy else { return }
         var next = rows.filter { $0.id != row.id }
@@ -152,18 +173,27 @@ struct Home: View {
                 } catch { store.message = "Cannot enable AutoFill." } }
                 label: { Label("Allow one AutoFill", systemImage: "key.fill") }
             } header: { Text("Encrypted · revision \(store.revision)") }
+            footer: { Text("Key button: copy the password after Face ID. Swipe a row left to copy the username. The copy clears itself and stays on this iPhone.") }
             Section("Passwords") {
                 ForEach(store.rows.filter { store.search.isEmpty ||
                     ($0.title + " " + $0.username + " " + $0.url).localizedCaseInsensitiveContains(store.search)
                 }) { row in
-                    Button { store.draft = row } label: {
-                        HStack {
-                            Image(systemName: "lock.fill").padding(10).background(.mint.opacity(0.14), in: Circle())
-                            VStack(alignment: .leading) {
-                                Text(row.title).font(.headline).foregroundColor(.primary)
-                                Text(row.username).font(.subheadline).foregroundColor(.secondary)
+                    HStack {
+                        Button { store.draft = row } label: {
+                            HStack {
+                                Image(systemName: "lock.fill").padding(10).background(.mint.opacity(0.14), in: Circle())
+                                VStack(alignment: .leading) {
+                                    Text(row.title).font(.headline).foregroundColor(.primary)
+                                    Text(row.username).font(.subheadline).foregroundColor(.secondary)
+                                }
+                                Spacer()
                             }
-                        }
+                        }.buttonStyle(.borderless)
+                        Button { store.copy(row, password: true) } label: { Image(systemName: "key.horizontal.fill") }
+                            .buttonStyle(.borderless).accessibilityLabel("Copy password for \(row.title)")
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button { store.copy(row, password: false) } label: { Label("Username", systemImage: "person.fill") }
                     }
                 }
             }
