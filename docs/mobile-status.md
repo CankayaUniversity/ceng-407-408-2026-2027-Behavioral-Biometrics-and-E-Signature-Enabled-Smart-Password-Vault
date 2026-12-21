@@ -19,7 +19,7 @@ Base dff626621836850e571dbda6d57fd2212b17090b includes mobile foundation #121, A
 | Wrong transfer key | Python and Swift | Verified | [Regression log](results/mobile/regression.txt), [File tests](../tests/unit/test_portable_rejection.py), [Swift smoke](../apps/mobile/ios/Heisenberg/Tests/Smoke.swift) | InvalidTag and CryptoKit authenticationFailure. |
 | Corrupted record | Python and Swift | Verified | Same tests | Ciphertext bit flipped before tag. Entire snapshot rejected. |
 | Touch ID / Face ID and key protection | Physical iPhone | Untested | None | Real enrollment, invalidation and hardware behavior need a device. |
-| AutoFill and provisioning | Physical iPhone | Untested | [Project configuration](../apps/mobile/ios/Heisenberg/project.yml) | Verify signed app, shared Keychain access group and provider entitlement on hardware. |
+| AutoFill and provisioning | Physical iPhone | Blocked | Xcode signing error, see below | A free Apple ID team cannot sign the AutoFill extension. The app itself runs on the phone. See the AutoFill limit below. |
 | Android Vault UI | Android | Scaffold only | [Sources](../apps/mobile/android/src/main/java/edu/cankaya/vault) | Diagnostics, Portable and ProtectedKey exist. No full Vault app found. Only the Java codec ran. |
 
 ## Simulator run
@@ -73,3 +73,14 @@ An encrypted empty array decoded successfully. A missing snapshot is HTTP 204, m
 ## Remaining checks
 
 A provisioned iPhone is required for actual sensor behavior, enrollment invalidation, hardware-backed key protection, signing, AutoFill entitlements and real network conditions. The empty collection was checked at codec level. Live Electron approval and import were outside this Simulator run. Android was unchanged.
+
+## AutoFill limit on a free Apple ID
+
+On 21 December 2026 the full project (app plus `HeisenbergPasswords`) was built for a physical iPhone 17 Pro Max with a free personal team. Xcode refused to sign the extension:
+
+- `Failed to add AutoFill Credential Provider to bundle ID "com.dogukan.heisenberg.passwords"`
+- `Provisioning profile ... doesn't include the com.apple.developer.authentication-services.autofill-credential-provider entitlement`
+
+The granted profile held only `keychain-access-groups`. The code was not the cause. The extension needs a paid Apple Developer team, so system-wide AutoFill on the phone is untested on hardware.
+
+The app signed with the same team and without the extension (`project.local.yml`) installs and runs. Until a paid team is available, the list has a copy fallback. The key button copies the password after a fresh Face ID check, and a left swipe copies the username. The pasteboard item is local to the iPhone (no Universal Clipboard) and expires after 30 seconds for a password and 120 seconds for a username. Leaving the app does not clear it, so the value can be pasted into Safari. This is not AutoFill: the user pastes it, and any app that reads the pasteboard in that time can see it.

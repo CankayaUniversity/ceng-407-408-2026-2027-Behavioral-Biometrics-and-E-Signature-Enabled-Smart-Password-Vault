@@ -15,6 +15,11 @@ The app requires iOS 16+, a passcode, enrolled biometrics and an online backend.
 3. Run Heisenberg on the phone. Enable HeisenbergPasswords under system AutoFill settings.
    Test signed hardware before merging. Do not use production credentials.
 
+Without a paid team the extension cannot be signed (see docs/mobile-status.md).
+Generate `project.local.yml` from `project.yml` without the HeisenbergPasswords
+target and its dependency, set your own VAULT_ID and DEVELOPMENT_TEAM, and use
+the copy buttons in the list instead of AutoFill.
+
 ## Pair and synchronize
 
 Follow docs/mobile-pairing.md and docs/vault-sync.md to initialize the backend
@@ -37,6 +42,11 @@ existing IDs. New records, deletions and other fields do not propagate to its
 local file. Never treat this prototype as your sole password store.
 
 ## Device checks
+
+- Copy fallback: with the vault unlocked, tap the key button on a row and confirm
+  Face ID. The message says the password clears in 30 seconds. Paste it in Safari.
+  Cancel Face ID and nothing is copied. After 30 seconds the paste is empty.
+  Swipe a row left for the username. Lock the vault: the buttons disappear.
 
 - Verify cancellation, wrong key, revoked phone and offline behavior. Confirm
   backgrounding clears the app view. Session checks run every ten seconds
