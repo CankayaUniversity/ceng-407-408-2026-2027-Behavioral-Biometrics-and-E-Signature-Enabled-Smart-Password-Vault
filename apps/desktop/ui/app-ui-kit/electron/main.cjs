@@ -13,6 +13,7 @@ const { randomBytes } = require("node:crypto");
 const { InputMonitorBridge, verificationStartDue } = require("./input-monitor.cjs");
 const { createTray } = require("./tray.cjs");
 const { SessionWatch, RESTRICTED } = require("./session-watch.cjs");
+const { SimulatedBox } = require("./box.cjs");
 const { AttentionTracker, settingsFromEnvironment, stepUpGraceMs } = require("./attention.cjs");
 
 const VAULT_IDLE_MS = 5 * 60 * 1000;
@@ -51,7 +52,8 @@ function createWindow() {
   const contents = window.webContents;
   let authChangesPending = 0;
   let reauthFlow = null;
-  const vaultAuthorizationPending = () => authChangesPending > 0 || reauthFlow !== null;
+  const box = new SimulatedBox();
+  const vaultAuthorizationPending = () => !box.connected || authChangesPending > 0 || reauthFlow !== null;
   let screenLocked = false;
   let suspended = false;
   let rendererUnavailable = false;
@@ -137,7 +139,7 @@ function createWindow() {
   const epoch = randomBytes(8).toString("hex");
   const watch = new SessionWatch({ graceMs: stepUpGraceMs() });
   const sessionStatus = () => ({
-    state: live.authenticated ? "trusted" : "restricted",
+    state: box.connected && live.authenticated ? "trusted" : "restricted",
     restrictionId: watch.restrictionId,
     epoch,
   });
@@ -152,7 +154,7 @@ function createWindow() {
   // Ask the backend for a fresh fingerprint. It only ever makes the session
   // stricter; the person recovers through the normal fingerprint sign-in.
   const requestStepUp = () => {
-    if (stepUpInFlight || live.authenticated !== true) return;
+    if (stepUpInFlight || !box.connected || live.authenticated !== true) return;
     stepUpInFlight = true;
     stepUpAt = performance.now();
     void live.call("auth-step_up").then(result => {
@@ -162,9 +164,30 @@ function createWindow() {
       }
     }).finally(() => { stepUpInFlight = false; });
   };
+  // Without the box there is no session: revoke it and keep revoking if a
+  // sign-in that was already on its way finishes late.
+  const endSessionWithoutBox = () => {
+    watch.sever({ trusted: live.authenticated === true });
+    reauthFlow = null;
+    authChangesPending++;
+    void vault.retire();
+    void live.call("auth-logout").finally(() => { authChangesPending--; });
+    live.onSessionLost();
+  };
+  const toggleBox = () => {
+    if (box.connected) {
+      box.unplug();
+      endSessionWithoutBox();
+      showMainWindow();
+    } else {
+      box.plug(); // signing in again takes a fingerprint and the master password
+    }
+    refreshTray();
+  };
   const idleTimer = setInterval(() => {
+    if (!box.connected && live.authenticated === true && !live.pending) endSessionWithoutBox();
     const { ownerBack } = watch.update({
-      trusted: live.authenticated === true,
+      trusted: box.connected && live.authenticated === true,
       state: live.state,
       attentionActive: attention.active(),
       stepUpAt,
@@ -223,6 +246,7 @@ function createWindow() {
           typeof data.fingerSlot !== "string" || data.fingerSlot.length > 20)) {
         return { error: "VALIDATION_ERROR", retryable: false };
       }
+      if (!box.connected) return { error: "DISCONNECTED", retryable: true };
       return enrollment.call(command, command === "register" ? {
         displayName: data.displayName, deviceId: data.deviceId, fingerSlot: data.fingerSlot, threeFinger: data.threeFinger,
       } : undefined);
@@ -265,6 +289,7 @@ function createWindow() {
         }
         payload = { samples: data.samples };
       }
+      if (command === "login" && !box.connected) return { status: "login_failed" };
       if (!["login", "logout"].includes(command)) return live.call(command, payload);
       reauthFlow = null;
       authChangesPending++;
@@ -279,6 +304,7 @@ function createWindow() {
       if (command === "complete" && (!data || typeof data.scanSuccess !== "boolean")) {
         return { state: "FAILED", authenticated: false, reason: "INVALID_SCAN_REQUEST" };
       }
+      if (!box.connected && command !== "logout") return box.refusal();
       if (command !== "status") {
         reauthFlow = null;
         authChangesPending++;
@@ -296,6 +322,7 @@ function createWindow() {
     ipcMain.handle(`reauth:${command}`, async (event, data) => {
       if (!trusted(event)) throw new Error("Untrusted reauthentication request");
       if (!validHandle(data?.flowId)) return { result: "failed" };
+      if (!box.connected && command !== "cancel") return { result: "unavailable" };
       if (command === "begin") {
         if (reauthFlow || authChangesPending) return { result: "unavailable" };
         const flow = { id: data.flowId, phase: "requesting" };
@@ -376,6 +403,7 @@ function createWindow() {
     attention: verificationNeeded(),
     progress: typingProgress,
     restricted: RESTRICTED.has(live.state),
+    boxConnected: box.connected,
   });
   const refreshTray = () => {
     const view = trayState();
@@ -427,7 +455,7 @@ function createWindow() {
     refreshTray();
     // Decide first: any call below makes live.pending true at once.
     const startDue = verificationStartDue({
-      monitorEnabled, monitorState: monitor.state, authenticated: live.authenticated,
+      monitorEnabled, monitorState: monitor.state, authenticated: box.connected && live.authenticated,
       active: live.active, pending: live.pending, sinceLastMs: performance.now() - lastVerifyAttempt,
       retryMs: MONITOR_RETRY_MS,
     });
@@ -444,7 +472,8 @@ function createWindow() {
       electron: require("electron"),
       view: trayState,
       showWindow: showMainWindow,
-      verifyNow: () => { if (live.authenticated) requestStepUp(); else showMainWindow(); },
+      verifyNow: () => { if (box.connected && live.authenticated) requestStepUp(); else showMainWindow(); },
+      toggleBox,
       lockVault: () => { void vault.retire(); },
       toggleMonitor,
       quit: () => app.quit(),

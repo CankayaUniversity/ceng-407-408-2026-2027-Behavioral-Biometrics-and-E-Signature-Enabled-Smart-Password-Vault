@@ -36,6 +36,14 @@ class SessionWatch {
     return { ownerBack }
   }
 
+  // The box was pulled out. That is not uncertain evidence, so there is no grace
+  // period: count at once if there was, or may just have been, a session to end.
+  sever({ trusted = false } = {}) {
+    if (this.wasTrusted || trusted || this.graceDeadline !== null) this.restrictionId++
+    this.wasTrusted = false
+    this.graceDeadline = null
+  }
+
   get inGrace() {
     return this.graceDeadline !== null
   }
