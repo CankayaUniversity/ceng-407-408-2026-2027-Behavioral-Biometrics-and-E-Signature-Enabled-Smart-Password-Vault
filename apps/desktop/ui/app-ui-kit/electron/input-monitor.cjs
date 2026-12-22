@@ -115,4 +115,14 @@ class InputMonitorBridge {
   }
 }
 
-module.exports = { InputMonitorBridge, validSamples }
+/**
+ * Whether the periodic check should start live verification now. Decide this
+ * before any other call is issued in the same tick: each call raises the
+ * pending count at once, and a check made after it would always see "busy".
+ */
+function verificationStartDue({ monitorEnabled, monitorState, authenticated, active, pending, sinceLastMs, retryMs }) {
+  return monitorEnabled === true && monitorState === "listening" && authenticated === true &&
+    active !== true && !pending && sinceLastMs >= retryMs
+}
+
+module.exports = { InputMonitorBridge, validSamples, verificationStartDue }
