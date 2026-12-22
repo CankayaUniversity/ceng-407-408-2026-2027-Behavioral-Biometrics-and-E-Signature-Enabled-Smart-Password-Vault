@@ -10,7 +10,7 @@ const { DeviceIdentityStore } = require("./device-identity.cjs");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
 const { randomBytes } = require("node:crypto");
-const { InputMonitorBridge } = require("./input-monitor.cjs");
+const { InputMonitorBridge, verificationStartDue } = require("./input-monitor.cjs");
 const { createTray } = require("./tray.cjs");
 const { SessionWatch, RESTRICTED } = require("./session-watch.cjs");
 const { AttentionTracker, settingsFromEnvironment, stepUpGraceMs } = require("./attention.cjs");
@@ -425,13 +425,19 @@ function createWindow() {
   };
   const monitorTimer = setInterval(() => {
     refreshTray();
+    // Decide first: any call below makes live.pending true at once.
+    const startDue = verificationStartDue({
+      monitorEnabled, monitorState: monitor.state, authenticated: live.authenticated,
+      active: live.active, pending: live.pending, sinceLastMs: performance.now() - lastVerifyAttempt,
+      retryMs: MONITOR_RETRY_MS,
+    });
+    if (startDue) {
+      lastVerifyAttempt = performance.now();
+      void live.call("start", { consent: true, mode: "verify" });
+      return;
+    }
     // Keep the session state fresh even when the window is hidden.
     if (!live.pending) void live.call("auth-status");
-    if (!monitorEnabled || monitor.state !== "listening") return;
-    if (!live.authenticated || live.active || live.pending) return;
-    if (performance.now() - lastVerifyAttempt < MONITOR_RETRY_MS) return;
-    lastVerifyAttempt = performance.now();
-    void live.call("start", { consent: true, mode: "verify" });
   }, 5000);
   try {
     tray = createTray({

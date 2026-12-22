@@ -2,7 +2,7 @@ const { test } = require("node:test")
 const assert = require("node:assert/strict")
 const { EventEmitter } = require("node:events")
 const { PassThrough } = require("node:stream")
-const { InputMonitorBridge, validSamples } = require("../electron/input-monitor.cjs")
+const { InputMonitorBridge, validSamples, verificationStartDue } = require("../electron/input-monitor.cjs")
 
 function fakeProcess() {
   const child = new EventEmitter()
@@ -113,4 +113,15 @@ test("start twice runs one worker and stop clears activity", () => {
   bridge.stop()
   assert.equal(bridge.lastActivityAt, null)
   assert.equal(bridge.state, "off")
+})
+
+test("live verification starts only when monitoring, session and idle worker agree", () => {
+  const ready = { monitorEnabled: true, monitorState: "listening", authenticated: true, active: false, pending: 0, sinceLastMs: 20000, retryMs: 15000 }
+  assert.equal(verificationStartDue(ready), true)
+  for (const change of [
+    { monitorEnabled: false }, { monitorState: "starting" }, { authenticated: false },
+    { active: true }, { pending: 1 }, { sinceLastMs: 5000 },
+  ]) assert.equal(verificationStartDue({ ...ready, ...change }), false, JSON.stringify(change))
+  // The first attempt after launch is never held back by the retry window.
+  assert.equal(verificationStartDue({ ...ready, sinceLastMs: Infinity }), true)
 })
