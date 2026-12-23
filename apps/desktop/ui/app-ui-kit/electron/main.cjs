@@ -14,6 +14,7 @@ const { InputMonitorBridge, verificationStartDue } = require("./input-monitor.cj
 const { createTray } = require("./tray.cjs");
 const { SessionWatch, RESTRICTED } = require("./session-watch.cjs");
 const { SimulatedBox } = require("./box.cjs");
+const { publishSnapshot, createPublisher } = require("./publish.cjs");
 const { AttentionTracker, settingsFromEnvironment, stepUpGraceMs } = require("./attention.cjs");
 
 const VAULT_IDLE_MS = 5 * 60 * 1000;
@@ -73,6 +74,28 @@ function createWindow() {
     () => screenLocked || suspended || rendererUnavailable ||
       performance.now() - lastActivity >= VAULT_IDLE_MS
   );
+  // The vault worker takes one request at a time. Queue the window's requests
+  // and the phone publication so that neither is turned away as busy.
+  let vaultQueue = Promise.resolve();
+  const vaultCall = (operation, data) => {
+    if (operation === "lock") return vault.call(operation, data);
+    const next = vaultQueue.then(() => vault.call(operation, data));
+    vaultQueue = next.catch(() => {});
+    return next;
+  };
+  // Keep the phone's copy current after the first confirmed publication.
+  const publisher = createPublisher(() => publishSnapshot({
+    vault: {
+      get generation() { return vault.generation; },
+      enforceLocalPolicy: () => vault.enforceLocalPolicy(),
+      call: vaultCall,
+    },
+    enrollment,
+    blocked: () => window.isDestroyed() || screenLocked || suspended || rendererUnavailable ||
+      vaultAuthorizationPending(),
+    userData,
+    safeStorage,
+  }), { onError: () => console.warn("Phone copy not updated; it is retried after the next change or unlock") });
   let syncing = false;
   contents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown" || !input.shift || !(input.meta || input.control) ||
@@ -87,7 +110,7 @@ function createWindow() {
       .catch(() => {
         if (!blocked()) dialog.showErrorBox("Sync stopped",
           "Check the unlocked vault, trusted session, key storage and latest revision before retrying.");
-      }).finally(() => { syncing = false; });
+      }).finally(() => { syncing = false; publisher.schedule(); });
   });
   let managingDevices = false;
   contents.on("before-input-event", (event, input) => {
@@ -223,7 +246,10 @@ function createWindow() {
     ipcMain.handle(`vault:${operation}`, (event, data) => {
       if (!trusted(event)) throw new Error("Untrusted vault request");
       if (vaultAuthorizationPending() && operation !== "lock") return { ok: false, code: "UNAUTHORIZED_SESSION" };
-      return vault.call(operation, data);
+      return vaultCall(operation, data).then(reply => {
+        if (reply.ok && ["unlock", "add", "update", "delete"].includes(operation)) publisher.schedule();
+        return reply;
+      });
     });
   }
 
@@ -494,6 +520,7 @@ function createWindow() {
   window.on("closed", () => {
     mainWindow = null;
     clearInterval(monitorTimer);
+    publisher.stop();
     monitor.stop();
     tray?.destroy();
     stopAutofill?.();
