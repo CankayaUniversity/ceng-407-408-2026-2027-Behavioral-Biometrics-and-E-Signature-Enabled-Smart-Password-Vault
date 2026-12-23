@@ -133,7 +133,7 @@ def test_cookie_is_http_only_and_same_site(running):
 
 
 @pytest.mark.parametrize("fields", [
-    "username=elif.demir&password=wrong",
+    "username=dogukan.ogan&password=wrong",
     "username=someone&password=Posta-Demo-4821",
     "username=&password=",
     "",
