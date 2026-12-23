@@ -25,6 +25,17 @@ leaves submission to the user.
   top-level document, and asks the desktop for the origin the browser reports,
   not one supplied by the page.
 
+## Signing out filled sites
+
+The extension remembers which sites it filled (origin and time only, for 24
+hours). While the browser runs it asks the desktop for the session status. When
+the session is restricted, revoked, expired or signed out, it deletes the cookies
+of those sites and reloads their tabs. It never reads cookie values and never
+touches a site it did not fill. Sites that keep their session in page storage or
+tokens are reloaded but stay signed in. This needs the `cookies`, `storage` and
+`alarms` permissions. Details are in
+[system monitoring](../../docs/system-input-monitoring.md#ending-browser-sessions-when-the-session-is-lost).
+
 ## Install for a local demo
 
 The step-by-step test with expected results is in [TESTING.md](TESTING.md).

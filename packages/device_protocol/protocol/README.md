@@ -28,7 +28,8 @@ This module is a proof of concept, not a production-ready device authentication 
 
 A valid digital signature proves possession of the corresponding private key but does not prove that a genuine fingerprint scan occurred.
 
-Device pairing, secure key storage, challenge-response authentication, expiration, and replay protection are not implemented in DEV-03.
+Device pairing, secure key storage, challenge-response authentication, expiration, and replay protection are not part of DEV-03. They were added later: see the
+[device protocol contract](../../../contracts/device_protocol.md). The desktop app can keep one paired simulator key, encrypted by the operating system.
 
 ## Testing
 

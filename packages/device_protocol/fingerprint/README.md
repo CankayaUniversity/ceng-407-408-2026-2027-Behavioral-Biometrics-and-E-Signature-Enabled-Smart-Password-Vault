@@ -42,7 +42,8 @@ The existing DEV-01 interface remains available for backward compatibility.
 
 `FingerprintSequence` stores an ordered tuple containing exactly three finger slots.
 
-The model represents a sequence but does not perform sequence-based authentication. Sequence verification will be implemented in DEV-11.
+This model only represents the sequence. Checking it during recovery was added in
+DEV-11; see the [desktop guide](../../../apps/desktop/README.md#optional-simulated-three-finger-recovery-dev-11).
 
 ## Security Limitations
 

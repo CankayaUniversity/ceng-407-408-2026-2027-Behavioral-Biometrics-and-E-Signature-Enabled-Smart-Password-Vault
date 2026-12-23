@@ -11,7 +11,7 @@ import httpx
 
 
 def main():
-    with TemporaryDirectory(prefix="aegis-backend-") as directory:
+    with TemporaryDirectory(prefix="heisenberg-backend-") as directory:
         env = dict(
             os.environ,
             DATABASE_URL=f"sqlite:///{directory}/test.db",

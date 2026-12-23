@@ -37,9 +37,12 @@ abandoned registration on desktop. Revoke before removing local pairing too.
 
 Unlock to fetch current records. Search, add, edit and delete operate on the
 encrypted shared snapshot. A conflict closes the vault without retrying. Reopen
-and reapply the edit. Desktop SYNC-01 only imports confirmed title changes for
-existing IDs. New records, deletions and other fields do not propagate to its
-local file. Never treat this prototype as your sole password store.
+and reapply the edit. After the first publication the desktop keeps the snapshot
+current on its own, so its new, changed and deleted records appear at the next
+unlock. In the other direction only confirmed title changes are imported; records
+added or deleted on the phone do not reach the desktop vault. See
+[vault sync](../../../../docs/vault-sync.md). Never treat this prototype as your
+sole password store.
 
 ## Device checks
 

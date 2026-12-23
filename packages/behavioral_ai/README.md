@@ -14,7 +14,11 @@ user verification for the Smart Password Vault project.
 - Calibrate the verification threshold on development sessions.
 - Export evaluation metrics and trial results as a JSON report.
 
-Profile persistence and backend integration are not included yet.
+This package does not store profiles or talk to the backend itself. The desktop
+app does both: it keeps one profile per user on the computer and reports scored
+windows as risk events (see [AI-05](#ai-05-integration) and
+[AI-06](#ai-06-real-time-risk-events)). The development threshold and error rates
+are in the [evaluation report](../../docs/ai-evaluation-report.md).
 
 ## Setup
 
@@ -145,8 +149,8 @@ profiles, evaluation reports, or virtual environments. Use synthetic data in tes
 ## AI-05 integration
 
 The desktop Security Status page supports consented scoped keyboard timing tied
-to a backend-authorized simulator session, with two-recording enrollment and live
-claimed-user verification. Explicitly labeled synthetic playback and a local
+to a backend-authorized simulator session, with enrollment from at least two
+recordings and live claimed-user verification. Explicitly labeled synthetic playback and a local
 KeyRecs free-text adapter are also available. See
 [setup, dataset findings, lifecycle and limits](../../docs/ai-05-realtime-verification.md)
 and the [versioned result contract](../../contracts/behavioral_verification.md).
