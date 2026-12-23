@@ -22,8 +22,26 @@ PUT requires application/octet-stream and the last observed version (initially
 zero). Encrypt for the next revision. A 409 means refresh and manually reconcile.
 There is no automatic retry. Clients authenticate the contents, not the server.
 
-This is an initial desktop publication and phone-to-desktop title round trip.
-The Python publish/download helpers support later explicit versions. Desktop
-UI republishing, deletion, field merging, offline queues, anti-rollback history,
-key recovery and native mobile sync UI are not implemented. Protect the key:
-device revocation blocks server access but cannot erase downloaded copies.
+## Automatic publication from the desktop
+
+After the first publication, the desktop keeps the snapshot current on its own.
+It publishes shortly after an entry is added, changed or deleted, and after the
+vault is unlocked, only while the session is trusted and the vault is open. The
+phone shows the new records the next time it unlocks.
+
+The desktop keeps a keyed fingerprint (HMAC with the transfer key) of each entry
+it published, and merges with the current snapshot:
+
+- An entry the desktop changed since the last publication replaces the phone copy.
+- An entry the desktop did not change keeps the phone's edit or deletion.
+- An entry deleted on the desktop is removed from the snapshot.
+- An entry added on the phone stays in the snapshot.
+
+Nothing is written into the desktop vault by this step. Entries added or deleted
+on the phone do not reach the desktop. Cmd/Ctrl+Shift+Y still reviews title
+changes. A failed publication is logged without details and tried again after
+the next change or unlock.
+
+UI merging of other fields into the desktop vault, offline queues, anti-rollback
+history, key recovery and native mobile sync UI are not implemented. Protect the
+key: device revocation blocks server access but cannot erase downloaded copies.
