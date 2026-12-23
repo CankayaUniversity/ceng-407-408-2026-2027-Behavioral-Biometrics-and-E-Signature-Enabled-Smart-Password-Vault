@@ -1,58 +1,32 @@
-# shadcn/ui monorepo template
+# Desktop UI workspace
 
-This is a Vite monorepo template with shadcn/ui.
+npm workspace for the Heisenberg Vault desktop app. Setup and behavior are
+described in the [desktop guide](../../README.md) and the
+[main README](../../../../README.md).
 
-## Adding components
-
-To add components to your app, run the following command at the root of your `web` app:
+| Path | Contents |
+|---|---|
+| `electron/` | Electron main process, preload and bridges to the Python workers |
+| `apps/web/` | React screens, built with Vite |
+| `packages/ui/` | Shared shadcn/ui components and theme |
+| `tests/` | Node tests and smoke tests |
 
 ```bash
-pnpm dlx shadcn@latest add button -c apps/web
+npm ci
+npm run build --workspace=web
+npm run desktop:start
+npm run lint && npm run typecheck
 ```
 
-This will place the ui components in the `packages/ui/src/components` directory.
+The test scripts are listed in `package.json`.
 
-## Using components
+## Adding a UI component
 
-To use the components in your app, import them from the `ui` package.
+From this directory:
 
-```tsx
-import { Button } from "@workspace/ui/components/button";
+```bash
+npx shadcn@latest add button -c apps/web
 ```
-oguzardaorhan@Oguzarda-MacBook-Air app-ui-kit % cat .gitignore
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-
-# env files (can opt-in for committing if needed)
-.env*
-
-# turbo
-.turbo
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# typescript
-*.tsbuildinfo
-
-*storybook.log
-storybook-static
+Components are placed in `packages/ui/src/components` and imported as
+`@workspace/ui/components/button`.

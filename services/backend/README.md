@@ -1,4 +1,4 @@
-# Aegis Vault backend
+# Heisenberg Vault backend
 
 Run from the repository root. The project requires Python 3.11+. These commands
 were checked on macOS arm64 with Python 3.12 and Node 24. Node 22+ enables the
@@ -49,7 +49,7 @@ A root .env is optional. Exported values override it. Keep databases, .env,
 pairing codes and bearer tokens out of source control.
 
 ```sh
-export DATABASE_URL=sqlite:///./aegis-local.db
+export DATABASE_URL=sqlite:///./heisenberg-local.db
 python -m services.backend.app.database.init_db
 python -m uvicorn services.backend.app.main:app --host 127.0.0.1 --port 8000
 ```

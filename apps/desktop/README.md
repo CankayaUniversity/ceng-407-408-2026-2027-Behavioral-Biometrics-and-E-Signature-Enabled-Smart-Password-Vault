@@ -1,26 +1,27 @@
 # Heisenberg Vault Desktop
 
-Cross-platform desktop application skeleton using Electron,
-React, TypeScript, and the existing shared UI kit.
+The Electron and React desktop app of Heisenberg Vault: simulated-device sign-in,
+the local password vault, continuous keystroke verification, browser autofill and
+the phone link. For a first run of the whole system, start with the
+[main README](../../README.md).
 
-## Current scope — APP-01 / APP-02 / APP-03 / AI-05
+## What it covers
 
-- Local user/device enrollment and separate deterministic UI mock scenarios.
-- Real desktop login: fresh challenge, enrolled simulator signature, backend
-  verification and private session confirmation.
-- Login states for pending, trusted, failed, expired and unavailable attempts.
-- Dashboard navigation requires a fresh confirmed session; demo preview is a
-  separate page and grants no authority.
-- Application sign-out, session status refresh, worker-loss invalidation and
-  stale-response protection.
-- Consented scoped keyboard enrollment/verification using the same session.
-- Development-server and local-build startup modes.
+- Local user and device enrollment, and separate deterministic UI mock scenarios.
+- Sign-in with a fresh challenge signed by the simulated fingerprint device, and
+  reauthentication after a restriction.
+- A password vault with its own master password ([APP-04](#app-04-password-vault)).
+- Keystroke enrollment and live verification, in the app or, after opt-in,
+  system-wide, with an attention mode after idle time
+  ([system monitoring](../../docs/system-input-monitoring.md)).
+- A menu bar or tray entry. Closing the window hides it; **Quit** stops the app.
+- [Browser autofill](../browser-extension/README.md) and the
+  [phone copy of the vault](../../docs/vault-sync.md).
+- A software switch that simulates unplugging the box.
 
-Simulator scans are explicitly labeled; no physical fingerprint sensor is used.
-APP-04 provides local password vault operations after login. See the
-[APP-03 guide](../../docs/app-03-desktop-login.md) for setup, tests and limits.
+Scans and the box are simulated. No physical fingerprint sensor is used.
 
-## APP-07 / ACC-01 rehearsal
+## Rehearsal
 
 On macOS run `bash scripts/demo-rehearsal.sh` from the repository root.
 See the [demo script](../../docs/demo-script.md) for the walk and recovery
@@ -28,14 +29,10 @@ steps and the [rehearsal log](../../docs/results/demo-rehearsal.md) for results.
 
 ## Architecture Decision
 
-React and Electron replace the original Qt desktop UI proposal so
-the existing React UI kit can be reused directly.
-
-Python behavioral AI and cryptography modules remain separate.
-The enrollment simulator is connected through a limited private bridge.
-Behavioral AI is connected through the same private session; vault integration remains separate.
-
-The existing PySide6 data-collection prototype remains independent.
+React and Electron replace the original Qt desktop UI proposal so the existing
+React UI kit can be reused. Python workers hold the device key, the vault and the
+behavioral model behind private bridges. The PySide6 data-collection prototype
+remains independent.
 
 ## Install
 
@@ -74,6 +71,9 @@ Rebuild after source changes to update the local-build version.
 ## Source Layout
 
 - `ui/app-ui-kit/electron/main.cjs`: Electron application lifecycle.
+- `ui/app-ui-kit/electron/*.cjs`: bridges for enrollment, behavior, vault,
+  autofill, tray, input monitor, sync and the simulated box.
+- `services/`: Python workers started by Electron.
 - `ui/app-ui-kit/apps/web/src/App.tsx`: application shell.
 - `ui/app-ui-kit/apps/web/src/controllers/`: navigation state.
 - `ui/app-ui-kit/apps/web/src/pages/`: screen components.
@@ -85,10 +85,12 @@ Rebuild after source changes to update the local-build version.
 - Context isolation and renderer sandboxing are enabled.
 - New windows and external page navigation are blocked.
 - Permission requests are denied.
-- The preload exposes only enrollment register/complete/cancel operations.
+- The preload exposes a fixed set of named operations for enrollment, sign-in,
+  reauthentication, behavior and the vault. There is no generic IPC access.
 - IPC accepts only the application's main frame and expected local page.
 - Python owns device private keys and pairing credentials; neither is returned
-  to the renderer. Requests target only `http://127.0.0.1:8000` and ignore proxies.
+  to the renderer. Requests target only the loopback backend (port 8000 by default)
+  and ignore proxies.
 
 These settings are an initial boundary, not a completed security review.
 
@@ -100,6 +102,7 @@ These settings are an initial boundary, not a completed security review.
 - Demo workspace action opens Dashboard.
 - Page titles match the selected navigation item.
 - Demo labeling remains visible.
+- Closing the window keeps the menu bar entry; **Quit** ends the process.
 - Keyboard navigation and visible focus work.
 
 ## Platform Validation
@@ -189,8 +192,8 @@ key stability, secret redaction and uncertain-write handling.
 ## Behavioral verification (AI-05)
 
 Complete local device enrollment, then open Security Status for signed simulator
-sign-in, consented scoped timing collection, two-recording profile enrollment and
-live claimed-user verification. Synthetic playback is a separate demonstration.
+sign-in, consented scoped timing collection, profile enrollment from at least two
+recordings and live claimed-user verification. More recordings give a steadier profile. Synthetic playback is a separate demonstration.
 Behavioral observations never authenticate a user or unlock a vault. See [AI-05 setup and limitations](../../docs/ai-05-realtime-verification.md).
 
 From `ui/app-ui-kit`, run `npm run test:behavior` for the real Python bridge
@@ -323,9 +326,9 @@ invalid status response or loss of backend connectivity retire the worker
 binding and lock the vault. Recovery requires a currently trusted session and
 the master password.
 
-Five minutes without input in the desktop window locks the vault locally.
-Screen lock, suspend, sign-out, window closure and worker loss also retire
-the active vault worker. Local lock invalidates pending replies immediately.
+Five minutes without keyboard or mouse input anywhere on the computer locks the
+vault. Screen lock, suspend, sign-out, unplugging the simulated box and worker
+loss also retire the active vault worker. Closing the window does not. Local lock invalidates pending replies immediately.
 The worker drops its active key reference and the renderer clears displayed
 credentials and pending forms. A write already committed to disk may survive
 a late restriction.
