@@ -162,6 +162,9 @@ autofill so the extension has filled both.
 | S2 | Open a site you did not sign in to with Heisenberg, in another tab, before S1. | It stays signed in. |
 | S3 | In the browser developer tools, Application, Cookies, check the portal host after S1. | The portal cookies are gone. |
 | S4 | Sign in to Heisenberg again and fill a portal. | Autofill works again and the portal opens. |
+| B1 | With two portals filled, choose **Unplug box (simulator)** in the menu bar entry. | The Heisenberg window comes forward and is signed out. The menu shows `Box: unplugged (simulator)`. Within about 5 seconds both portal tabs show their login page. |
+| B2 | While unplugged, try to sign in and try autofill. | Sign-in is refused with the simulator disconnected message. Nothing is filled. |
+| B3 | Choose **Plug box back in (simulator)**, sign in with the fingerprint and master password, fill a portal. | Autofill works again. Plugging in alone does not sign you in. |
 
 ## 5. When something does not work
 

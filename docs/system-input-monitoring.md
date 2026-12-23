@@ -131,3 +131,14 @@ misleading for the Input Monitoring case and can be ignored.
 - In `apps/desktop/ui/app-ui-kit`: `npm run test:input-monitor` and
   `npm run test:background` (needs `npm run build` of the web app).
 - By hand: see `apps/browser-extension/TESTING.md`, section 4c.
+
+### Unplugging the box (simulator)
+
+The box is simulated in software, so the menu bar entry has **Unplug box (simulator)**.
+Unplugging ends the signed-in session, locks the vault and counts a new restriction
+at once, without the grace period used for uncertain behavioral evidence, so the
+extension signs out the sites it filled. While unplugged, sign-in, enrollment,
+reauthentication, vault access and autofill are refused. Plugging it back in does
+not sign anyone in: it takes the fingerprint and master password again. The switch
+is not stored, so the app starts with the box plugged in. Nothing here detects real
+hardware. A physical box would call the same path when its connection drops.
