@@ -155,7 +155,12 @@ function createWindow() {
   };
   // Attention mode: after a long idle gap the next input is checked more
   // strictly and nothing is autofilled until a window matches (see attention.cjs).
-  const attention = new AttentionTracker(settingsFromEnvironment());
+  // An open vault would still show passwords to whoever sits down, so it locks
+  // as soon as the gap is long enough.
+  const attention = new AttentionTracker({
+    ...settingsFromEnvironment(),
+    onAway: () => { if (vault.child || vault.busy) void vault.retire(); },
+  });
   const verificationNeeded = () => monitorEnabled && attention.active(performance.now());
   // The browser extension asks for this to end the sessions it filled when the
   // desktop session stops being trusted (restricted, revoked, expired, signed out).

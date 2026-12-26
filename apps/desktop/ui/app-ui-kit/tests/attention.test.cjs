@@ -38,6 +38,20 @@ test("idle alone does not start attention, only the return of input does", () =>
   assert.equal(seen.some(Boolean), false)
 })
 
+test("a long gap reports once that the person is away, before input returns", () => {
+  let away = 0
+  const tracker = new AttentionTracker({ idleMs: 10 * second, onAway: () => away++ })
+  run(tracker, [0, 9000])
+  assert.equal(away, 0)
+  run(tracker, [10000, 11000, 60000])
+  assert.equal(away, 1)
+  assert.equal(tracker.active(), false)
+  run(tracker, [0, 2000]) // back, still not confirmed
+  assert.equal(away, 1)
+  run(tracker, [12000]) // a second gap
+  assert.equal(away, 2)
+})
+
 test("a matching window or a fresh fingerprint ends attention mode", () => {
   const tracker = new AttentionTracker({ idleMs: 10 * second })
   run(tracker, [11000, 0])

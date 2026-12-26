@@ -33,8 +33,11 @@ function stepUpGraceMs(env = process.env) {
 }
 
 class AttentionTracker {
-  constructor({ idleMs = DEFAULT_IDLE_MS } = {}) {
+  // `onAway` runs once per gap, when it becomes long enough and before anyone
+  // is back at the keyboard.
+  constructor({ idleMs = DEFAULT_IDLE_MS, onAway = () => {} } = {}) {
     this.idleMs = idleMs
+    this.onAway = onAway
     this.reset()
   }
 
@@ -47,7 +50,10 @@ class AttentionTracker {
   // Call about once a second with the current system idle time.
   update(idleMs) {
     if (!Number.isFinite(idleMs) || idleMs < 0) return this.active()
-    if (idleMs >= this.idleMs) this.armed = true
+    if (idleMs >= this.idleMs && !this.armed) {
+      this.armed = true
+      this.onAway()
+    }
     // Idle time fell: input came back. After a long gap this starts attention.
     if (this.armed && idleMs < this.lastIdle) {
       this.armed = false

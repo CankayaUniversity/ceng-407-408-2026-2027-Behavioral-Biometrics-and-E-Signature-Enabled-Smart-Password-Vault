@@ -327,7 +327,8 @@ binding and lock the vault. Recovery requires a currently trusted session and
 the master password.
 
 Five minutes without keyboard or mouse input anywhere on the computer locks the
-vault. Screen lock, suspend, sign-out, unplugging the simulated box and worker
+vault. While input monitoring is on, the shorter gap that starts attention mode
+(two minutes by default) locks it already. Screen lock, suspend, sign-out, unplugging the simulated box and worker
 loss also retire the active vault worker. Closing the window does not. Local lock invalidates pending replies immediately.
 The worker drops its active key reference and the renderer clears displayed
 credentials and pending forms. A write already committed to disk may survive

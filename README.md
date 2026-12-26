@@ -23,7 +23,7 @@ macOS. The fingerprint "box" is **simulated in software**.
 | Vault | Envelope encryption (Argon2id and AES-GCM) under a master password, with its own lock, separate from the session. |
 | Autofill | A Chrome/Edge extension suggests a saved login on the matching site. A locked vault or restricted session releases nothing. |
 | Continuous verification | Keystroke timing in the app or, after opt-in, system-wide. Behavior can restrict a session and never grants access. |
-| Attention mode | After an idle gap, autofill waits until typing matches the owner or a fingerprint is scanned. |
+| Attention mode | After an idle gap, the vault locks and autofill waits until typing matches the owner or a fingerprint is scanned. |
 | Takeover response | The extension signs out and reloads the sites it filled when the session is lost. |
 | Box unplug | Unplugging the simulated box ends the session at once. |
 | Background mode | The app stays in the menu bar or tray after its window is closed. |
@@ -139,7 +139,7 @@ phone copy [current on its own](docs/vault-sync.md).
 |---|---|---|
 | `BEHAVIORAL_CALIBRATION_REPORT` | unset | Threshold file that enables live risk reporting |
 | `AI07_POLICY_MODE` (backend) | `legacy` | `legacy` restricts on one elevated window, `multi-window` needs 3 within 90 s |
-| `HEISENBERG_ATTENTION_IDLE_MS` | 120000 | Idle time that starts attention mode |
+| `HEISENBERG_ATTENTION_IDLE_MS` | 120000 | Idle time that locks the vault and starts attention mode |
 | `HEISENBERG_STEPUP_GRACE_MS` | 30000 | Time to scan a fingerprint before filled sites are signed out |
 | `HEISENBERG_PYTHON` | `.venv` | Python used by the desktop app |
 | `HEISENBERG_LOCAL_BACKEND_PORT` | 8000 | Backend port used by the desktop app |
