@@ -1,17 +1,17 @@
 (function () {
   var MESSAGES = [
-    { from: "Öğrenci İşleri", time: "09:12", subject: "Not itiraz süreci hakkında",
-      body: ["Merhaba,", "Dönem sonu not itirazları bu hafta cuma gününe kadar alınacaktır. İtirazlarınızı ilgili dersin öğretim üyesine iletebilirsiniz.", "Öğrenci İşleri Daire Başkanlığı"] },
-    { from: "Dr. Ayşe Kaya", time: "08:47", subject: "Veri tabanı dersi proje teslimi",
-      body: ["Merhaba,", "Proje tesliminde ER diyagramı ve örnek sorgular da yer almalı. Teslim tarihi değişmedi.", "Dr. Ayşe Kaya"] },
-    { from: "Kütüphane", time: "08:30", subject: "Ödünç aldığınız kitabın süresi doluyor",
-      body: ["Merhaba,", "Ödünç aldığınız bir kitabın iade süresi iki gün içinde dolacaktır. Süreyi kütüphane sayfasından uzatabilirsiniz."] },
-    { from: "Bilgi İşlem", time: "Dün", subject: "Planlı bakım: cumartesi 02:00",
-      body: ["Merhaba,", "Cumartesi 02:00 ile 04:00 arasında bazı kampüs hizmetleri kısa süreli erişilemez olabilir."] },
-    { from: "Kariyer Merkezi", time: "Dün", subject: "Staj fuarı kayıtları açıldı",
-      body: ["Merhaba,", "Bu dönemki staj fuarı için kayıtlar açıldı. Özgeçmişini hazırlamayı unutma."] },
-    { from: "Mehmet Aksoy", time: "Pzt", subject: "Grup çalışması için toplantı",
-      body: ["Selam,", "Perşembe öğleden sonra kütüphanede buluşalım mı? Sunum sırasını da konuşuruz."] }
+    { from: "Görkem Çelik", time: "09:12", subject: "Demo provası",
+      body: ["Selam Doğukan,", "Sunumdan önce demoyu birlikte beş kez baştan sona deneyelim. İkinci bilgisayarı ben getiriyorum.", "Görkem"] },
+    { from: "CENG 407", time: "08:47", subject: "Proje sunumları: 28 Aralık 09:30",
+      body: ["Merhaba,", "Sunumlar pazartesi 09:30’da başlıyor. Her ekip en az iki bilgisayar getirmeli: biri slaytlar, biri demo için.", "Sunum dosyasını GitHub wiki’ye eklemeyi unutmayın."] },
+    { from: "Oğuz Arda Orhan", time: "08:30", subject: "Kasa ve şifreleme slaytları",
+      body: ["Selam,", "Kasa ve şifreleme anlatımını bitirdim. Süreyi tuttum, 3 dakika 20 saniye sürüyor.", "Oğuz"] },
+    { from: "İbrahim Kaan Karaman", time: "Dün", subject: "Test sonuçları",
+      body: ["Selam,", "Arka uç testlerinin hepsi geçti. Sonuç slaytını buna göre anlatacağım.", "Kaan"] },
+    { from: "CENG 480", time: "Dün", subject: "Machine Learning: ders notları",
+      body: ["Merhaba,", "Bu haftanın ders notları eklendi."] },
+    { from: "CENG 393", time: "Pzt", subject: "Computer Networks: ders notları",
+      body: ["Merhaba,", "Bu haftanın ders notları eklendi."] }
   ]
   var list = document.getElementById("messages")
   var reader = document.getElementById("reader")
@@ -33,5 +33,23 @@
     item.classList.remove("unread")
     show(Number(item.dataset.id))
   })
+  // A small compose form for the typing demo. Nothing is sent or stored.
+  function compose() {
+    reader.textContent = ""
+    var form = document.createElement("form"); form.className = "compose-form"
+    var title = document.createElement("h2"); title.textContent = "Yeni ileti"
+    var to = document.createElement("input"); to.type = "text"; to.placeholder = "Kime"; to.setAttribute("aria-label", "Kime"); to.autocomplete = "off"
+    var text = document.createElement("textarea"); text.placeholder = "İletinizi yazın"; text.setAttribute("aria-label", "İleti"); text.spellcheck = false
+    var send = document.createElement("button"); send.type = "submit"; send.textContent = "Gönder"
+    form.appendChild(title); form.appendChild(to); form.appendChild(text); form.appendChild(send)
+    form.addEventListener("submit", function (event) {
+      event.preventDefault()
+      reader.textContent = ""
+      var done = document.createElement("p"); done.textContent = "İleti gönderildi (demo)."; reader.appendChild(done)
+    })
+    reader.appendChild(form)
+    text.focus()
+  }
+  document.querySelector(".compose").addEventListener("click", compose)
   show(0)
 })()

@@ -75,3 +75,7 @@ form input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(47,10
   .layout { grid-template-columns: 1fr; }
   .folders, .reader { display: none; }
 }
+.compose-form { display: grid; gap: 12px; }
+.compose-form textarea { min-height: 240px; padding: 12px 14px; font: inherit; font-size: 17px; color: var(--ink); border: 1px solid #cfd7e8; border-radius: 10px; outline: none; resize: vertical; }
+.compose-form textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(47,109,246,.15); }
+.compose-form button { justify-self: start; padding: 10px 22px; color: #fff; font-weight: 700; border: 0; border-radius: 10px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
