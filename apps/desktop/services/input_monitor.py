@@ -13,6 +13,7 @@ Output is one JSON object per line on stdout:
 The process stops when stdin closes, so it never outlives the desktop app.
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -21,6 +22,15 @@ WINDOW_SIZE = 100
 MAX_HELD = 32
 MAX_GAP_MS = 2000
 HEARTBEAT_S = 1.0
+DEFAULT_IDLE_MS = 120_000
+
+
+def idle_limit_ms(env=os.environ):
+    """The idle gap that starts attention mode (same setting as attention.cjs)."""
+    value = env.get("HEISENBERG_ATTENTION_IDLE_MS", "")
+    if value.isascii() and value.isdigit() and 5_000 <= int(value) <= 3_600_000:
+        return int(value)
+    return DEFAULT_IDLE_MS
 
 
 class _Press:
@@ -122,6 +132,7 @@ class InputMonitor:
         self.keys = 0
         self.mouse = 0
         self.last_input = clock()
+        self.idle_limit = idle_limit_ms()
         self.lock = threading.Lock()
         self._listeners = listeners
         self.running = []
@@ -129,15 +140,24 @@ class InputMonitor:
     def now_ms(self):
         return self.clock() / 1e6
 
+    def touch(self):
+        """Note an input. After a long idle gap the next keys may be someone
+        else's, so an unfinished window never mixes both sides of the gap."""
+        now = self.clock()
+        if (now - self.last_input) / 1e6 >= self.idle_limit:
+            self.buffer.clear()
+            self.collector.reset()
+        self.last_input = now
+
     def key_down(self, code):
         with self.lock:
             self.keys += 1
-            self.last_input = self.clock()
+            self.touch()
             self.collector.down(code, self.now_ms())
 
     def key_up(self, code):
         with self.lock:
-            self.last_input = self.clock()
+            self.touch()
             self.buffer.extend(self.collector.up(code, self.now_ms()))
             batches = []
             while len(self.buffer) >= WINDOW_SIZE:
@@ -149,7 +169,7 @@ class InputMonitor:
     def mouse_event(self):
         with self.lock:
             self.mouse += 1
-            self.last_input = self.clock()
+            self.touch()
 
     def heartbeat(self):
         with self.lock:

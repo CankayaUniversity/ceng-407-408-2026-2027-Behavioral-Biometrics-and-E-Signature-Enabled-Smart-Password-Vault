@@ -55,6 +55,12 @@ export function App() {
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 })
   }, [activePage])
+  const heading = useRef<HTMLHeadingElement>(null)
+  const verifying = isRestricted(auth.state) && activePage === "security"
+  useEffect(() => {
+    // The window can come forward while someone is typing. Keep those keys off the buttons.
+    if (verifying) heading.current?.focus()
+  }, [verifying])
   const showSessionBar =
     auth.authenticated ||
     isRestricted(auth.state) ||
@@ -164,7 +170,17 @@ export function App() {
           <p className="mb-2 text-xs tracking-widest text-muted-foreground uppercase">
             Workspace
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight">{pageTitle}</h1>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              // Space would scroll the warning off the screen.
+              if (verifying && event.key === " ") event.preventDefault()
+            }}
+            className="text-3xl font-semibold tracking-tight outline-none"
+          >
+            {pageTitle}
+          </h1>
         </header>
 
         {activePage === "login" && (

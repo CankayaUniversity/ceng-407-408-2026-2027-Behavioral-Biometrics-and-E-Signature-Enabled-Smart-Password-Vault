@@ -40,8 +40,13 @@ export function useAppController() {
       session.invalidate()
       void session.refresh()
     })
+    let wasRestricted = false
     const unsubscribeSession = session.subscribe(() => {
       const { state, reason } = session.getSnapshot()
+      const restricted = isRestricted(state)
+      // Show the verification page once, from any page. Leaving it afterwards stays possible.
+      if (restricted && !wasRestricted) setPage("security")
+      wasRestricted = restricted
       if (session.trusted() || reason === "SESSION_INVALIDATED") return
       setPage((current) =>
         isProtected(current) ? blockedPage(state) : current
