@@ -167,6 +167,7 @@ function createWindow() {
     epoch,
   });
   let stepUpInFlight = false;
+  let wasRestricted = false;
   let stepUpAt = -Infinity;
   let typingProgress = 0;
   const showMainWindow = () => {
@@ -217,6 +218,10 @@ function createWindow() {
       now: performance.now(),
     });
     if (ownerBack) attention.confirm(); // a fresh fingerprint is evidence
+    // Say why access stopped, even when the person is working in another app.
+    const restricted = RESTRICTED.has(live.state);
+    if (restricted && !wasRestricted) showMainWindow();
+    wasRestricted = restricted;
     const idleMs = syncSystemIdle();
     if (monitorEnabled && idleMs !== null) attention.update(idleMs);
     else if (!monitorEnabled) attention.reset();
@@ -448,6 +453,7 @@ function createWindow() {
     const inAttention = attention.active(performance.now());
     void live.call("samples", { samples, attention: inAttention }).then(result => {
       if (result?.verification?.reason === "match") attention.confirm();
+      if (result?.authenticated === false) void live.call("auth-status"); // learn the reason now
     });
   };
   const startMonitor = () => { monitorEnabled = true; monitor.start(); refreshTray(); };

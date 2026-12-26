@@ -65,11 +65,7 @@ table { width: 100%; border-collapse: collapse; }
 th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid var(--line); }
 th { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 tr:last-child td { border-bottom: 0; }
-.grades, .news { margin: 0; padding: 0; list-style: none; }
-.grades li { display: grid; grid-template-columns: 1fr 120px 36px; align-items: center; gap: 12px; padding: 9px 0; }
-.grades i.g68 { --v: 68%; } .grades i.g74 { --v: 74%; } .grades i.g82 { --v: 82%; } .grades i.g91 { --v: 91%; }
-.grades i { height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--accent) var(--v), #e3efeb var(--v)); }
-.grades b { text-align: right; }
+.news { margin: 0; padding: 0; list-style: none; }
 .news li { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .news li:last-child { border-bottom: 0; }
 .news span { flex: none; color: var(--muted); font-size: 13px; }

@@ -186,3 +186,38 @@ def test_heartbeat_reports_progress_toward_the_next_window_and_resets_after_it()
     monitor.heartbeat()
     assert any(message["type"] == "samples" for message in sent)
     assert sent[-1]["progress"] == 7
+
+
+def test_an_unfinished_window_is_dropped_after_a_long_idle_gap(monkeypatch):
+    # Someone else may sit down after the gap: their keys must not share a
+    # window with the keys typed before it.
+    monkeypatch.setenv("HEISENBERG_ATTENTION_IDLE_MS", "15000")
+    now = [0]
+    sent = []
+    monitor = InputMonitor(sent.append, clock=lambda: now[0])
+
+    def type_keys(count):
+        for index in range(count):
+            now[0] += 100_000_000
+            monitor.key_down(index)
+            now[0] += 50_000_000
+            monitor.key_up(index)
+
+    type_keys(60)
+    now[0] += 5_000_000_000  # an ordinary pause keeps the window
+    type_keys(20)
+    assert len(monitor.buffer) == 80
+    now[0] += 16_000_000_000
+    monitor.mouse_event()
+    assert monitor.buffer == []
+    type_keys(99)
+    assert sent == []
+    type_keys(1)
+    assert len(sent[0]["samples"]) == 100
+
+
+def test_idle_limit_uses_the_attention_setting():
+    limit = input_monitor.idle_limit_ms
+    assert limit({"HEISENBERG_ATTENTION_IDLE_MS": "15000"}) == 15_000
+    for value in ("", "abc", "10", "99999999"):
+        assert limit({"HEISENBERG_ATTENTION_IDLE_MS": value}) == input_monitor.DEFAULT_IDLE_MS

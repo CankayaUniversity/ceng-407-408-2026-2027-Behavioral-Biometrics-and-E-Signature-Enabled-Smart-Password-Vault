@@ -97,6 +97,9 @@ test("security alerts and a late credential reply in the rendered workspace", as
           authChanged?.()
           vaultChanged?.("UNAUTHORIZED_SESSION")
         },
+        unlock: () => {
+          locked = false
+        },
         resolveReveal: () => resolveReveal(ok(entry)),
       }
     })
@@ -107,6 +110,32 @@ test("security alerts and a late credential reply in the rendered workspace", as
     await alertSection
       .getByRole("heading", { name: "Session verified" })
       .waitFor()
+    for (const from of ["Enrollment", "Login"]) {
+      await button(from).click()
+      await button(from).focus()
+      await page.evaluate(() => window.fixture.restrict("SUSPICIOUS"))
+      await alertSection
+        .getByRole("heading", { name: "Suspicious activity" })
+        .waitFor()
+      // Keys still being typed when the window comes forward must not press a button.
+      for (const key of ["a", "Space", "Enter", "Space"])
+        await page.keyboard.press(key)
+      await page.waitForTimeout(400)
+      const top = await alertSection.evaluate(
+        (element) => element.getBoundingClientRect().top
+      )
+      assert.ok(top > 0 && top < 400, "the alert stays on screen")
+      await button("Enrollment").click()
+      await button("Open Security Status").waitFor()
+      await page.evaluate(() => window.fixture.restrict("SUSPICIOUS"))
+      await button("Login").click()
+      await button("Begin sign-in").click()
+      await button("Simulate successful finger scan").click()
+      await page
+        .getByRole("heading", { name: "Dashboard", exact: true })
+        .waitFor()
+    }
+    await page.evaluate(() => window.fixture.unlock())
     await button("Vault").click()
     await button("Check vault status").click()
     await button("Reveal").click()
