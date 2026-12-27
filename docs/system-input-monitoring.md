@@ -28,8 +28,9 @@ Idle time is system-wide: no key, mouse or scroll event anywhere.
 | Idle | What happens |
 |---|---|
 | under 2 minutes | Normal. Several elevated windows in a row are needed to restrict the session. |
-| 2 minutes, then input returns | Attention mode. One elevated window is enough to restrict the session (it then follows the normal recovery: fresh fingerprint, three attempts, then revoked). |
-| 5 minutes | The vault locks (existing behavior, now measured system-wide). |
+| 2 minutes | The vault locks, before anyone is back at the keyboard. |
+| Input returns after that gap | Attention mode. One elevated window is enough to restrict the session (it then follows the normal recovery: fresh fingerprint, three attempts, then revoked). |
+| 5 minutes | The vault locks if it is still open, also when monitoring is off. |
 
 While attention mode is on, autofill releases nothing. **It only ends with
 evidence, never with time:**
@@ -37,13 +38,14 @@ evidence, never with time:**
 - a window of about 100 keys that matches the owner's typing profile, or
 - a fresh fingerprint.
 
+Either way the vault stays locked until the master password is entered.
+
 Asking to fill while attention is on (clicking a login field, or **Verify with
 fingerprint now** in the menu bar entry) asks the backend for a step-up
 (`POST /v1/sessions/{id}/step-up`). That moves the session to the same
 restricted state a behavioral restriction uses, the Heisenberg window comes
 forward and the person scans a fingerprint. The existing recovery applies: three
-attempts, then the session is revoked. The master password is needed again to
-unlock the vault afterwards, as after any restriction. The menu bar entry shows
+attempts, then the session is revoked. The menu bar entry shows
 `Typing check: n/100 keys` while attention is on.
 
 A restriction that happens during attention, or right after a step-up, is

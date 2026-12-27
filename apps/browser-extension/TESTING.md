@@ -125,7 +125,7 @@ the vault as usual.
 | M2 | Close the app window with the red button. | The window goes away. The icon stays. Browser autofill still works. |
 | M3 | Click the icon, then **Open Heisenberg Vault**. | The same window returns, still signed in. |
 | M4 | Choose **Monitor keyboard and mouse timing**. | A dialog explains that only timings are read. Choose **Turn on**. The menu now says `Input monitoring: on`. If macOS asks for Input Monitoring, allow it, turn monitoring off and on again. |
-| M5 | Work in the browser for more than 5 minutes without touching the app window. | The vault stays unlocked while you keep working (system-wide idle). It locks about 5 minutes after you stop. |
+| M5 | Work in the browser for more than 5 minutes without touching the app window. | The vault stays unlocked while you keep working (system-wide idle). It locks about 2 minutes after you stop, or 5 minutes with monitoring off. |
 | M6 | Choose **Lock vault** in the menu. | The vault locks. Autofill refuses. |
 | M7 | Choose **Quit**. | The app and the icon disappear. `pgrep -f input_monitor` prints nothing. |
 
@@ -142,10 +142,10 @@ HEISENBERG_ATTENTION_IDLE_MS=15000 HEISENBERG_STEPUP_GRACE_MS=20000 HEISENBERG_P
 
 | # | Do | Expect |
 |---|---|---|
-| A1 | Do not touch the keyboard or mouse for 20 seconds. | Nothing changes yet. |
+| A1 | Do not touch the keyboard or mouse for 20 seconds. | The vault locks after about 15 seconds. The session stays trusted and the portals stay signed in. |
 | A2 | Move the mouse. Open a demo portal and click **Username**. | A notice asks you to scan your fingerprint. Nothing is filled. The Heisenberg window comes forward and asks for a fingerprint. The menu shows `Attention: confirming it is you` and `Typing check: n/100 keys`. |
 | A3 | Scan the fingerprint, unlock the vault with the master password, click **Username** again. | Autofill works. The open portals stayed signed in. |
-| A4 | Repeat A1. Type about 100 keys with your normal rhythm in any app (no fingerprint), then try autofill. | A match ends attention and autofill works. |
+| A4 | Repeat A1. Type about 100 keys with your normal rhythm in any app (no fingerprint), then unlock the vault with the master password and try autofill. | A match ends attention. Autofill works once the vault is unlocked. |
 | A5 | Repeat A1. Wait a long time (a minute or more) with mouse movement only, then click **Username**. | Time alone does not end attention: the fingerprint is still asked for. |
 | A6 | Repeat A1. Let someone else type about 100 keys. | The session becomes restricted and the app asks for a fresh fingerprint. The portals are signed out only after the grace period (20 seconds here) if nobody scans. Needs an enrolled timing profile. |
 | A7 | At A2, do not scan and wait. | After the grace period the portal tabs reload and show their login page. |
