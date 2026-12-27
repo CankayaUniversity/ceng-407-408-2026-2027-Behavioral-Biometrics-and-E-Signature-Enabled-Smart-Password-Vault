@@ -192,6 +192,8 @@ function createWindow() {
     stepUpInFlight = true;
     stepUpAt = performance.now();
     void live.call("auth-step_up").then(result => {
+      // Asked and answered: a quick fingerprint must not be followed by a second request.
+      if (result?.authenticated === false) screenReturn.update({ trusted: false });
       if (result?.authenticated === false && RESTRICTED.has(result.state)) {
         live.onSessionLost();
         showMainWindow();
