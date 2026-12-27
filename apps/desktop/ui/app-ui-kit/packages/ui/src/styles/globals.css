@@ -124,3 +124,60 @@
     font-family: var(--font-sans);
   }
 }
+
+/* Entrance effects only. A page that is left goes away at once, because leaving
+   the vault page locks the vault. Security warnings are never animated. */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes bar-enter {
+  from {
+    max-height: 0;
+    padding-block: 0;
+    opacity: 0;
+    overflow: clip;
+  }
+  to {
+    max-height: 8rem;
+    overflow: clip;
+  }
+}
+@keyframes scan-wait {
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+@keyframes scan-done {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.1);
+  }
+}
+
+.page-enter {
+  animation: page-enter 220ms ease-out;
+}
+.bar-enter {
+  animation: bar-enter 220ms ease-out;
+}
+.scan-wait {
+  animation: scan-wait 1.6s ease-in-out infinite;
+}
+.scan-done {
+  animation: scan-done 320ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .bar-enter,
+  .scan-wait,
+  .scan-done {
+    animation: none;
+  }
+}

@@ -98,6 +98,11 @@ async function showPopup() {
       status.textContent = messages[selection.code] ?? unavailable
       return
     }
+    if (selection.confirm && selection.entries.length) {
+      // This popup closes as soon as the fingerprint window is clicked.
+      status.textContent = "A fingerprint is needed for every fill. Click the login field on the page and choose the login there."
+      return
+    }
     status.textContent = selection.entries.length ? "Choose a saved login." : "No saved logins match this site."
     for (const { title, record_id } of selection.entries) {
       const item = document.createElement("li")

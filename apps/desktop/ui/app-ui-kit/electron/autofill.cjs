@@ -5,6 +5,8 @@ const path = require("node:path")
 
 const requestLimit = 8192
 const ticketLifetime = 30_000
+// Long enough for a person to scan a finger (see fill-prompt.cjs).
+const replyLifetime = 45_000
 const fail = (code) => ({ ok: false, code })
 
 function siteOrigin(value) {
@@ -26,7 +28,10 @@ function siteOrigin(value) {
 // often it stopped being trusted, so the extension can end browser sessions.
 const noSession = () => ({ state: "unknown", restrictionId: 0, epoch: "none" })
 
-function createAutofillHandler(vault, blocked, verificationNeeded = () => false, sessionStatus = noSession) {
+// `confirmation` returns null, or a function that asks for a fingerprint for one
+// fill and resolves to true or an error code.
+function createAutofillHandler(vault, blocked, verificationNeeded = () => false, sessionStatus = noSession,
+  confirmation = () => null) {
   const tickets = new Map()
   const current = generation =>
     !blocked() && vault.enforceLocalPolicy() && generation === vault.generation
@@ -52,12 +57,13 @@ function createAutofillHandler(vault, blocked, verificationNeeded = () => false,
       const ticket = randomBytes(16).toString("hex")
       tickets.set(ticket, {
         origin, generation, expires: Date.now() + ticketLifetime,
-        records: new Set(matches.map(item => item.record_id)),
+        records: new Map(matches.map(item => [item.record_id, item.title])),
       })
       return {
         ok: true,
         ticket,
         entries: matches.map(({ record_id, title }) => ({ record_id, title })),
+        ...(confirmation() ? { confirm: true } : {}),
       }
     }
 
@@ -66,6 +72,15 @@ function createAutofillHandler(vault, blocked, verificationNeeded = () => false,
         selection.generation !== generation || selection.expires <= Date.now() ||
         !selection.records.has(request.record_id)) return fail("SELECTION_EXPIRED")
     tickets.delete(request.ticket)
+    const confirm = confirmation()
+    if (confirm) {
+      // The password is not even read before the fingerprint is accepted.
+      const answer = await confirm({ origin, title: selection.records.get(request.record_id) })
+      if (answer !== true) return fail(typeof answer === "string" ? answer : "CONFIRMATION_DECLINED")
+      if (!current(generation)) return fail("VAULT_LOCKED")
+      if (verificationNeeded()) return fail("VERIFICATION_NEEDED")
+      selection.expires = Date.now() + ticketLifetime
+    }
     const response = await vault.call("get", { record_id: request.record_id })
     if (!response.ok) return fail(response.code)
     if (!current(generation) || selection.expires <= Date.now()) return fail("VAULT_LOCKED")
@@ -106,6 +121,7 @@ async function startAutofill(handle, directory = process.env.HEISENBERG_AUTOFILL
       if (newline < 0) return
       client.off("data", receive)
       if (newline !== data.length - 1) return client.destroy()
+      client.setTimeout(replyLifetime)
       Promise.resolve()
         .then(() => handle(JSON.parse(data.subarray(0, newline).toString("utf8"))))
         .then(reply => { if (!client.destroyed) client.end(JSON.stringify(reply) + "\n") })

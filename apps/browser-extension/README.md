@@ -25,6 +25,24 @@ leaves submission to the user.
   top-level document, and asks the desktop for the origin the browser reports,
   not one supplied by the page.
 
+## Fingerprint before every fill (optional)
+
+Off by default. **Ask for a fingerprint before every fill** in the desktop menu bar
+entry turns it on. Choosing a login then opens a small Heisenberg window, and the
+form is filled only after the scan. Submitting the form stays with the user.
+
+- The device signs a fresh local challenge for one fill. The vault stays unlocked,
+  the session does not change and the backend records nothing about the fill.
+- Cancelling, 30 seconds without an answer, a locked vault or a restricted session
+  fill nothing.
+- Turning the setting off takes a fingerprint too.
+- The toolbar popup closes when another window is clicked, so with the setting on
+  it points to the login field instead.
+- The scan is simulated: until the physical device exists, anybody at the computer
+  can press the button.
+- An installed copy of `native_host.py` from before this change waits only 10
+  seconds. Run the installer again.
+
 ## Signing out filled sites
 
 The extension remembers which sites it filled (origin and time only, for 24

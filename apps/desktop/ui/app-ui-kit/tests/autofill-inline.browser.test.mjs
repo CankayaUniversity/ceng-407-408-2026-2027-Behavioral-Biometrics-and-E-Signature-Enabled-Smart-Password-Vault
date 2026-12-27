@@ -145,3 +145,32 @@ test("the toolbar popup flow still lists and fills", async () => {
   await runner.close()
   await page.close()
 })
+
+test("with confirmation on, the page waits for the fingerprint and then fills", async () => {
+  const { open, siteOrigin, waitForSuggestion, set } = fixture
+  set({ confirm: true, fill_delay_ms: 1500 })
+  const page = await open(siteOrigin)
+  await page.getByLabel("Username").click()
+  await waitForSuggestion(page, "Demo account")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await waitForSuggestion(page, "Scan your fingerprint")
+  assert.equal(await page.getByLabel("Password").inputValue(), "")
+  await page.waitForFunction(() => document.querySelector("[type=password]").value !== "")
+  assert.equal(await page.getByLabel("Username").inputValue(), "demo-user")
+  await waitForSuggestion(page, null)
+  await page.close()
+})
+
+test("a cancelled fingerprint request fills nothing and says so", async () => {
+  const { open, siteOrigin, waitForSuggestion, set } = fixture
+  set({ confirm: true, fill_code: "CONFIRMATION_DECLINED" })
+  const page = await open(siteOrigin)
+  await page.getByLabel("Username").click()
+  await waitForSuggestion(page, "Demo account")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await waitForSuggestion(page, "Nothing was filled")
+  assert.equal(await page.getByLabel("Password").inputValue(), "")
+  await page.close()
+})

@@ -25,6 +25,7 @@ class LiveBehaviorBridge {
         "auth-reauth_verify",
         "auth-reauth_cancel",
         "auth-step_up",
+        "auth-confirm_fill",
         "login",
         "status",
         "start",
@@ -41,7 +42,8 @@ class LiveBehaviorBridge {
       return Promise.resolve({ status: "paused", capture_active: false })
     if (["samples", "status", "auth-status"].includes(command) && this.pending)
       return Promise.resolve({ status: "busy" })
-    if (!["samples", "status", "auth-status"].includes(command)) this.stop()
+    // Confirming one fill leaves the session and the typing check as they are.
+    if (!["samples", "status", "auth-status", "auth-confirm_fill"].includes(command)) this.stop()
     const terminal = ["auth-logout", "logout", "auth-reauth_cancel"].includes(command)
     const generation = this.generation
     this.pending++

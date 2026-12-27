@@ -131,7 +131,12 @@ export function App() {
         className="relative min-w-0 flex-1 overflow-y-auto"
       >
         {(showSessionBar || showRestrictedBanner) && (
-          <div className="sticky top-0 z-20 space-y-3 border-b border-border bg-background/90 px-8 py-3 backdrop-blur">
+          <div
+            className={`sticky top-0 z-20 space-y-3 border-b border-border bg-background/90 px-8 py-3 backdrop-blur ${
+              // Only when a sign-in starts. A restriction shows at once.
+              auth.state === "AUTH_PENDING" ? "bar-enter" : ""
+            }`}
+          >
         {showSessionBar && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-4 py-2.5">
             <p role="status" className="flex items-center gap-2 text-sm">
@@ -179,25 +184,42 @@ export function App() {
             }}
             className="text-3xl font-semibold tracking-tight outline-none"
           >
-            {pageTitle}
+            <span
+              key={activePage}
+              className={activePage === "security" ? "block" : "page-enter block"}
+            >
+              {pageTitle}
+            </span>
           </h1>
         </header>
 
         {activePage === "login" && (
-          <LoginPage
-            auth={auth}
-            session={session}
-            onPreview={() => void navigate("preview")}
-            onEnroll={() => void navigate("enrollment")}
-            onSignedIn={() => void navigate("dashboard")}
-          />
+          <div className="page-enter">
+            <LoginPage
+              auth={auth}
+              session={session}
+              onPreview={() => void navigate("preview")}
+              onEnroll={() => void navigate("enrollment")}
+              onSignedIn={() => void navigate("dashboard")}
+            />
+          </div>
         )}
 
         {activePage === "dashboard" && (
-          <DashboardPage auth={auth} onNavigate={(page) => void navigate(page)} />
+          <div className="page-enter">
+            <DashboardPage auth={auth} onNavigate={(page) => void navigate(page)} />
+          </div>
         )}
-        {activePage === "vault" && <VaultPage session={session} />}
-        {activePage === "preview" && <DashboardPage />}
+        {activePage === "vault" && (
+          <div className="page-enter">
+            <VaultPage session={session} />
+          </div>
+        )}
+        {activePage === "preview" && (
+          <div className="page-enter">
+            <DashboardPage />
+          </div>
+        )}
 
         {activePage === "security" && (
           <SecurityStatusPage
@@ -208,6 +230,7 @@ export function App() {
         )}
         <section
           hidden={activePage !== "enrollment"}
+          className="page-enter"
           aria-label="User and device enrollment"
         >
           <EnrollmentPage />
