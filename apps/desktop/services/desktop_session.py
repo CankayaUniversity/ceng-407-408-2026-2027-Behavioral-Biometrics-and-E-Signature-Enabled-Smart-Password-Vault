@@ -1,12 +1,16 @@
 """One private authority for desktop login and behavioral session ownership."""
 
+from base64 import urlsafe_b64decode
 from dataclasses import asdict
 from datetime import datetime, timezone
 from uuid import uuid4
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from packages.device_protocol.protocol.challenge import AuthenticationChallenge
+from packages.device_protocol.protocol.response import build_signed_message
+from packages.device_protocol.protocol.signing import DeviceSigner
 from packages.device_protocol.protocol.reauthentication import (
     ReauthenticationAttempt,
     ReauthenticationContext,
@@ -389,7 +393,47 @@ class DesktopSession:
         self.authorized()
         return self.snapshot()
 
+    def confirm_fill(self, scan_success):
+        """Check one fingerprint for one autofill.
+
+        The device signs a fresh local challenge. The session stays as it is, so
+        the vault remains open and the backend records nothing about the fill.
+        """
+        if type(scan_success) is not bool or not self.authorized():
+            return {"result": "unavailable"}
+        worker = self.enrollment
+        try:
+            challenge = AuthenticationChallenge.create(
+                request_id=str(uuid4()),
+                user_id=worker.registration["user_id"],
+                device_id=worker.device.device_id,
+                purpose="autofill",
+            )
+            proof = worker.sign_autofill_challenge(challenge, scan_success=scan_success)
+            expected = {
+                "request_id": challenge.request_id,
+                "user_id": challenge.user_id,
+                "purpose": "autofill",
+                "nonce": challenge.nonce,
+                "verified": True,
+            }
+            message = build_signed_message(
+                version=challenge.version,
+                challenge_id=challenge.challenge_id,
+                device_id=challenge.device_id,
+                payload=expected,
+            )
+            signature = urlsafe_b64decode(proof.signature + "=" * (-len(proof.signature) % 4))
+            key = Ed25519PublicKey.from_public_bytes(worker.device.export_public_key())
+            if self.future(challenge.expires_at) and DeviceSigner.verify(key, message, signature):
+                return {"result": "confirmed"}
+        except (ValueError, TypeError, KeyError, AttributeError):
+            pass
+        return {"result": "failed"}
+
     def handle(self, command, data=None):
+        if command == "confirm_fill":
+            return self.confirm_fill(data.get("scanSuccess") if isinstance(data, dict) else None)
         if command == "step_up":
             return self.step_up()
         if command == "begin":

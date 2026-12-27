@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
-const { app, BrowserWindow, ipcMain, powerMonitor, safeStorage } = require("electron");
+const { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, screen } = require("electron");
 const { LiveBehaviorBridge } = require("./live-behavior.cjs");
 const { VaultBridge, operations } = require("./vault.cjs");
 const { BehaviorBridge } = require("./behavior.cjs");
@@ -15,6 +15,7 @@ const { createTray } = require("./tray.cjs");
 const { SessionWatch, RESTRICTED } = require("./session-watch.cjs");
 const { ScreenReturn } = require("./screen-return.cjs");
 const { SimulatedBox } = require("./box.cjs");
+const { FillPrompt, readFillConfirmation, writeFillConfirmation, confirmWithDevice } = require("./fill-prompt.cjs");
 const { publishSnapshot, createPublisher } = require("./publish.cjs");
 const { AttentionTracker, settingsFromEnvironment, stepUpGraceMs } = require("./attention.cjs");
 
@@ -127,6 +128,39 @@ function createWindow() {
   });
   const checkVaultPolicy = () => vault.enforceLocalPolicy();
   let stopAutofill;
+  // Optional: every fill needs its own fingerprint. It confirms one fill only,
+  // so the vault stays open and the session is not touched.
+  const fillConfirmationFile = path.join(userData, "fill-confirmation.json");
+  let fillConfirmation = readFillConfirmation(fillConfirmationFile);
+  const fillPrompt = new FillPrompt({ BrowserWindow, ipcMain, screen });
+  const confirmOnce = async text => {
+    const answer = await fillPrompt.ask(text);
+    if (answer === "busy") return "CONFIRMATION_PENDING";
+    if (answer !== "approved") return answer === "expired" ? "CONFIRMATION_EXPIRED" : "CONFIRMATION_DECLINED";
+    return await confirmWithDevice(live) || "CONFIRMATION_FAILED";
+  };
+  const confirmFill = ({ origin, title }) => confirmOnce({
+    heading: "Fingerprint needed to fill",
+    first: `Login: ${title}`,
+    second: `Site: ${new URL(origin).host}`,
+  });
+  const toggleFillConfirmation = async () => {
+    try {
+      const allowed = !fillConfirmation || (box.connected && live.authenticated === true && await confirmOnce({
+        heading: "Fingerprint needed to change this",
+        first: "Stop asking before every fill?",
+        second: "Passwords will then fill without a scan.",
+      }) === true);
+      if (allowed) {
+        writeFillConfirmation(fillConfirmationFile, !fillConfirmation);
+        fillConfirmation = !fillConfirmation;
+      }
+    } catch {
+      console.warn("The fill setting was not saved");
+    }
+    trayView = ""; // the menu flips its own check mark on a click, so draw it again
+    refreshTray();
+  };
   const defaultUserData = userData === path.join(app.getPath("appData"), app.name);
   if (process.platform === "darwin" && (defaultUserData || process.env.HEISENBERG_AUTOFILL_DIRECTORY)) {
     const blocked = () => window.isDestroyed() || vaultAuthorizationPending();
@@ -136,7 +170,8 @@ function createWindow() {
       if (needed) requestStepUp();
       return needed;
     };
-    void startAutofill(createAutofillHandler(vault, blocked, fillGate, () => sessionStatus()))
+    void startAutofill(createAutofillHandler(vault, blocked, fillGate, () => sessionStatus(),
+      () => fillConfirmation ? confirmFill : null))
       .then(stop => {
         if (window.isDestroyed()) stop();
         else stopAutofill = stop;
@@ -235,6 +270,7 @@ function createWindow() {
     const restricted = RESTRICTED.has(live.state);
     if (restricted && !wasRestricted) showMainWindow();
     wasRestricted = restricted;
+    if (fillPrompt.open && (!box.connected || live.authenticated !== true || screenLocked || suspended)) fillPrompt.dismiss();
     const idleMs = syncSystemIdle();
     if (monitorEnabled && idleMs !== null) attention.update(idleMs);
     else if (!monitorEnabled) attention.reset();
@@ -448,6 +484,7 @@ function createWindow() {
     authenticated: live.authenticated,
     monitor: monitor.state,
     monitorEnabled,
+    fillConfirmation,
     attention: verificationNeeded(),
     progress: typingProgress,
     restricted: RESTRICTED.has(live.state),
@@ -525,6 +562,7 @@ function createWindow() {
       toggleBox,
       lockVault: () => { void vault.retire(); },
       toggleMonitor,
+      toggleFillConfirmation: () => { void toggleFillConfirmation(); },
       quit: () => app.quit(),
     });
   } catch {
@@ -545,6 +583,7 @@ function createWindow() {
     clearInterval(monitorTimer);
     publisher.stop();
     monitor.stop();
+    fillPrompt.dispose();
     tray?.destroy();
     stopAutofill?.();
     clearInterval(idleTimer);

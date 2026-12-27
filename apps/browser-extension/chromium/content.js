@@ -5,7 +5,8 @@
   const hostTag = "heisenberg-autofill"
   const lifetime = 30_000
   let busy = false
-  let session = null // { host, inputs, ticket, items, active, timer }
+  const confirmLifetime = 45_000
+  let session = null // { host, inputs, anchor, ticket, items, confirm, active, timer }
 
   const usable = input => input instanceof HTMLInputElement && !input.readOnly &&
     !input.matches(":disabled") && getComputedStyle(input).visibility === "visible" &&
@@ -49,12 +50,17 @@
   }
 
   async function choose(index) {
-    const current = session
+    let current = session
     const item = current?.items[index]
     if (!item || busy) return
     busy = true
     try {
-      const reply = await chrome.runtime.sendMessage({ type: "fill", ticket: current.ticket, record_id: item.record_id })
+      const { ticket } = current
+      if (current.confirm) {
+        show({ inputs: current.inputs, anchor: current.anchor, items: [], note: messages.CONFIRM })
+        current = session
+      }
+      const reply = await chrome.runtime.sendMessage({ type: "fill", ticket, record_id: item.record_id })
       const done = reply?.ok && reply.expiresAt >= Date.now() && session === current &&
         fillForm(current.inputs, reply)
       close()
@@ -71,6 +77,11 @@
     VAULT_LOCKED: "Heisenberg is locked. Unlock your vault in the app.",
     UNAUTHORIZED_SESSION: "Sign in to Heisenberg and unlock your vault.",
     VERIFICATION_NEEDED: "Heisenberg needs to confirm it is you. Open the Heisenberg window and scan your fingerprint, then try again.",
+    CONFIRM: "Scan your fingerprint in the Heisenberg window to fill this login.",
+    CONFIRMATION_DECLINED: "Nothing was filled. The fingerprint request was cancelled.",
+    CONFIRMATION_EXPIRED: "Nothing was filled. The fingerprint request ran out of time.",
+    CONFIRMATION_FAILED: "Nothing was filled. The fingerprint was not accepted.",
+    CONFIRMATION_PENDING: "Answer the open fingerprint request in the Heisenberg window first.",
     PAGE_CHANGED: "The page changed. Click the field to try again.",
     SELECTION_EXPIRED: "This selection expired. Click the field to try again.",
     BRIDGE_UNAVAILABLE: "Heisenberg could not be reached. Open the desktop app and try again.",
@@ -102,7 +113,7 @@
     brand.textContent = "Heisenberg"
     box.append(brand)
     const buttons = []
-    if (request) {
+    if (request && !request.note) {
       request.items.forEach((item, index) => {
         const button = document.createElement("button")
         button.type = "button"
@@ -117,7 +128,7 @@
     } else {
       const note = document.createElement("div")
       note.className = "note"
-      note.textContent = messages[code]
+      note.textContent = request?.note ?? messages[code]
       box.append(note)
     }
     root.append(style, box)
@@ -128,8 +139,8 @@
     host.style.left = `${Math.max(0, Math.min(rect.left, innerWidth - 240))}px`
     host.style.top = `${Math.min(rect.bottom + 2, innerHeight - 40)}px`
     session = {
-      host, buttons, inputs: request?.inputs ?? [anchor], ticket: request?.ticket, items: request?.items ?? [],
-      active: -1, timer: setTimeout(close, lifetime),
+      host, buttons, anchor, inputs: request?.inputs ?? [anchor], ticket: request?.ticket, items: request?.items ?? [],
+      confirm: request?.confirm === true, active: -1, timer: setTimeout(close, request?.note ? confirmLifetime : lifetime),
     }
   }
 
@@ -148,7 +159,7 @@
       // The user may have moved on while the desktop was answering.
       const now = findLoginForm()
       if (!now || now[0] !== inputs[0] || now[1] !== inputs[1]) return
-      if (reply?.ok && reply.entries.length) show({ inputs, anchor, ticket: reply.ticket, items: reply.entries })
+      if (reply?.ok && reply.entries.length) show({ inputs, anchor, ticket: reply.ticket, items: reply.entries, confirm: reply.confirm })
       // Stay quiet on ordinary pages when the desktop app is simply not running.
       else if (reply?.ok === false && reply.code !== "BRIDGE_UNAVAILABLE") show(null, reply.code)
     } catch {

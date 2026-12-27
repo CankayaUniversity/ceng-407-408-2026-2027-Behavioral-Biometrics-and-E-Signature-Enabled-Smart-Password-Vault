@@ -5,7 +5,8 @@ State comes from the JSON file named by HEISENBERG_FAKE_HOST_STATE:
   {"locked": false, "logins": {"<origin>": [{"record_id": "r1", "title": "...", "username": "...", "password": "..."}]}}
 Optional keys: "session_expired" (UNAUTHORIZED_SESSION), "restricted" (risk restriction, reported
 as VAULT_LOCKED like the desktop does), "bridge_down" (BRIDGE_UNAVAILABLE, as when the app is closed), "fill_delay_ms" (wait before a fill is answered, and read
-the state only after the wait so a test can change it while the request is in flight).
+the state only after the wait so a test can change it while the request is in flight), "confirm"
+(every fill needs a fingerprint), "fill_code" (refuse every fill with this code).
 Every request is appended to HEISENBERG_FAKE_HOST_LOG so tests can prove what the page flow asked for.
 """
 
@@ -51,10 +52,13 @@ def answer(request: dict) -> None:
         reply = {"ok": False, "code": "UNAUTHORIZED_SESSION"}
     elif state.get("locked") or state.get("restricted"):
         reply = {"ok": False, "code": "VAULT_LOCKED"}
+    elif request.get("action") == "fill" and state.get("fill_code"):
+        reply = {"ok": False, "code": state["fill_code"]}
     elif request.get("action") == "list":
         reply = {"ok": True, "entries": []} if not logins else {
             "ok": True, "ticket": f"ticket-{origin}",
             "entries": [{"record_id": item["record_id"], "title": item["title"]} for item in logins],
+            **({"confirm": True} if state.get("confirm") else {}),
         }
     elif request.get("action") == "fill" and request.get("ticket") == f"ticket-{origin}":
         match = next((item for item in logins if item["record_id"] == request.get("record_id")), None)

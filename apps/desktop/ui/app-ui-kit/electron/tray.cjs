@@ -11,7 +11,7 @@ const MONITOR_LABEL = {
 // Menu bar (macOS) or system tray (Windows/Linux) entry that keeps the app
 // reachable after the window is closed. `view()` returns the live status and
 // the callbacks do the work, so this file holds no security logic.
-function createTray({ electron, view, showWindow, verifyNow, lockVault, toggleMonitor, toggleBox, quit }) {
+function createTray({ electron, view, showWindow, verifyNow, lockVault, toggleMonitor, toggleFillConfirmation, toggleBox, quit }) {
   const { Tray, Menu, nativeImage } = electron
   const icon = nativeImage.createFromPath(path.join(__dirname, "assets", "trayTemplate.png"))
   if (process.platform === "darwin") icon.setTemplateImage(true)
@@ -41,6 +41,14 @@ function createTray({ electron, view, showWindow, verifyNow, lockVault, toggleMo
         type: "checkbox",
         checked: state.monitorEnabled,
         click: toggleMonitor,
+      },
+      {
+        label: "Ask for a fingerprint before every fill",
+        type: "checkbox",
+        checked: state.fillConfirmation === true,
+        // Turning it off takes a fingerprint, so it needs a signed-in session.
+        enabled: state.fillConfirmation !== true || state.authenticated === true,
+        click: toggleFillConfirmation,
       },
       { type: "separator" },
       { label: "Quit", click: quit },

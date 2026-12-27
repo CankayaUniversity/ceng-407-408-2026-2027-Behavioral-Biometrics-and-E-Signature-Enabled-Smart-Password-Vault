@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+    <title>Fingerprint needed</title>
+    <style>
+      body { margin: 0; padding: 20px 22px; font: 14px system-ui, sans-serif; color: #e8ecf6; background: #111827; user-select: none; }
+      h1 { margin: 0 0 10px; font-size: 17px; }
+      p { margin: 0 0 6px; color: #c3cbdd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      strong { color: #fff; }
+      .actions { display: flex; gap: 10px; margin-top: 18px; }
+      button { flex: 1; padding: 11px 12px; font: inherit; border: 1px solid #46516a; border-radius: 8px; color: #e8ecf6; background: transparent; cursor: pointer; }
+      #scan { flex: 2; color: #06231c; background: #5eead4; border-color: #5eead4; font-weight: 600; }
+      button:disabled { opacity: .5; cursor: default; }
+    </style>
+  </head>
+  <body>
+    <h1 id="heading"></h1>
+    <p id="first"></p>
+    <p id="second"></p>
+    <div class="actions">
+      <button id="cancel" type="button">Cancel</button>
+      <button id="scan" type="button">Scan fingerprint (simulated)</button>
+    </div>
+  </body>
+</html>

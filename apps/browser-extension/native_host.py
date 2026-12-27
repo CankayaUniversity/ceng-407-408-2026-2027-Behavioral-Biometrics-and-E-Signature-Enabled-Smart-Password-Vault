@@ -33,7 +33,8 @@ def exchange(message: dict) -> dict:
     if len(payload) > MAX_REQUEST:
         return {"ok": False, "code": "INVALID_REQUEST"}
     with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(10)
+        # A fill can wait for the person to scan a finger.
+        client.settimeout(45 if message.get("action") == "fill" else 10)
         client.connect(str(directory / name))
         client.sendall(payload + b"\n")
         with client.makefile("rb") as stream:

@@ -25,7 +25,8 @@ async function handle(message, sender) {
   if (message?.type === "suggest") {
     const reply = await ask({ action: "list", origin: context.origin })
     if (!reply.ok) return { ok: false, code: reply.code }
-    return { ok: true, ticket: reply.ticket, entries: reply.entries.map(({ record_id, title }) => ({ record_id, title })) }
+    return { ok: true, ticket: reply.ticket, entries: reply.entries.map(({ record_id, title }) => ({ record_id, title })),
+      ...(reply.confirm === true ? { confirm: true } : {}) }
   }
   if (message?.type === "fill" && typeof message.ticket === "string" && typeof message.record_id === "string") {
     const credential = await ask({ action: "fill", origin: context.origin, ticket: message.ticket, record_id: message.record_id })

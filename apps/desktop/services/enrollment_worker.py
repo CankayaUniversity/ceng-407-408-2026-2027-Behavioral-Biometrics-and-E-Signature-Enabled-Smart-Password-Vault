@@ -292,7 +292,33 @@ class EnrollmentWorker:
             scan_success=scan_success,
         )
 
-    
+    def sign_autofill_challenge(
+        self,
+        challenge: AuthenticationChallenge,
+        *,
+        scan_success: bool,
+    ) -> AuthenticationResponse:
+        """Sign a local challenge that confirms one autofill. Not valid for sign-in."""
+        if self.uncertain:
+            raise ValueError("OUTCOME_UNKNOWN")
+        if (
+            not self.paired
+            or not self.enrolled
+            or self.device is None
+            or self.registration is None
+            or self.slot is None
+        ):
+            raise ValueError("RE_ENROLLMENT_REQUIRED")
+        if challenge.version != 1 or challenge.purpose != "autofill":
+            raise ValueError("INVALID_CHALLENGE")
+        if challenge.user_id != self.registration["user_id"]:
+            raise ValueError("CHALLENGE_CONTEXT_MISMATCH")
+        if type(scan_success) is not bool:
+            raise ValueError("VALIDATION_ERROR")
+        return self.device.respond_to_challenge(
+            challenge, self.slot, scan_success=scan_success
+        )
+
     def sign_login_request(self, data):
         if not isinstance(data, dict):
             return self.result("VALIDATION_ERROR")

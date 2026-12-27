@@ -173,3 +173,43 @@ test("native messaging framing reaches the desktop through a private socket", { 
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test("with confirmation on, the password is read only after the fingerprint", async () => {
+  const vault = vaultFixture()
+  const asked = []
+  let answer = true
+  const confirm = async request => { asked.push(request); assert.deepEqual(vault.calls, ["list"]); return answer }
+  const handle = createAutofillHandler(vault, () => false, undefined, undefined, () => confirm)
+  const list = await handle(request("list"))
+  assert.equal(list.confirm, true)
+  assert.deepEqual(asked, [], "opening the list asks for nothing")
+  const reply = await handle(request("fill", { ticket: list.ticket, record_id: record.record_id }))
+  assert.equal(reply.password, record.password)
+  assert.deepEqual(asked, [{ origin, title: record.title }])
+
+  for (const refusal of [false, "CONFIRMATION_DECLINED", "CONFIRMATION_EXPIRED"]) {
+    vault.calls.length = 0
+    answer = refusal
+    const { ticket } = await handle(request("list"))
+    const refused = await handle(request("fill", { ticket, record_id: record.record_id }))
+    assert.deepEqual(refused, { ok: false, code: refusal || "CONFIRMATION_DECLINED" })
+    assert.deepEqual(vault.calls, ["list"], "a refused fill never reads the password")
+    answer = true
+    assert.equal((await handle(request("fill", { ticket, record_id: record.record_id }))).code, "SELECTION_EXPIRED")
+  }
+})
+
+test("a vault that locks during the fingerprint request releases nothing", async () => {
+  const vault = vaultFixture()
+  const handle = createAutofillHandler(vault, () => false, undefined, undefined,
+    () => async () => { vault.revoke(); return true })
+  const { ticket } = await handle(request("list"))
+  assert.deepEqual(await handle(request("fill", { ticket, record_id: record.record_id })),
+    { ok: false, code: "VAULT_LOCKED" })
+  assert.deepEqual(vault.calls, ["list"])
+})
+
+test("with confirmation off the list reply is unchanged", async () => {
+  const list = await createAutofillHandler(vaultFixture(), () => false)(request("list"))
+  assert.equal("confirm" in list, false)
+})
