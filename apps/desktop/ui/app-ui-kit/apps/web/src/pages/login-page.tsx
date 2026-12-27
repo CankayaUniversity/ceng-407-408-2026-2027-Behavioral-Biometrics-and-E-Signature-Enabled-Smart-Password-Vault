@@ -1,4 +1,5 @@
-import { Fingerprint, LogIn, ShieldCheck, UserPlus } from "lucide-react"
+import { useEffect, useRef } from "react"
+import { Check, Fingerprint, LogIn, ShieldCheck, UserPlus } from "lucide-react"
 import { Button } from "@workspace/ui/components/button"
 import { StatusBadge } from "@workspace/ui/components/status-badge"
 import { sessionTone } from "../auth/session-tone"
@@ -41,6 +42,9 @@ const messages: Record<string, string> = {
   REVOKE_UNCONFIRMED:
     "Signed out locally. The server could not confirm revocation; this app discarded its session credential.",
 }
+// Long enough to see the accepted scan before the dashboard opens.
+const SIGNED_IN_PAUSE_MS = 600
+
 export function LoginPage({
   auth,
   session,
@@ -54,8 +58,20 @@ export function LoginPage({
   onPreview: () => void
   onSignedIn: () => void
 }) {
+  const timer = useRef<number | undefined>(undefined)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      // Someone who opened another page meanwhile stays there.
+      mounted.current = false
+      window.clearTimeout(timer.current)
+    }
+  }, [])
   async function complete(success: boolean) {
-    if (await session.run("complete", success)) onSignedIn()
+    if (!(await session.run("complete", success)) || !mounted.current) return
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    timer.current = window.setTimeout(onSignedIn, still ? 0 : SIGNED_IN_PAUSE_MS)
   }
   return (
     <section
@@ -64,9 +80,23 @@ export function LoginPage({
     >
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-4">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30">
-            <Fingerprint aria-hidden="true" className="size-7" />
-          </span>
+          {auth.authenticated ? (
+            <span
+              key="done"
+              className="scan-done flex size-12 items-center justify-center rounded-xl bg-success/15 text-success ring-1 ring-success/40"
+            >
+              <Check aria-hidden="true" className="size-7" />
+            </span>
+          ) : (
+            <span
+              key="scan"
+              className={`flex size-12 items-center justify-center rounded-xl bg-primary/15 text-primary ring-1 ring-primary/30 ${
+                auth.state === "AUTH_PENDING" ? "scan-wait" : ""
+              }`}
+            >
+              <Fingerprint aria-hidden="true" className="size-7" />
+            </span>
+          )}
           <h2 className="text-xl font-semibold">Sign in to Heisenberg Vault</h2>
         </div>
         <StatusBadge
@@ -132,6 +162,7 @@ export function LoginPage({
           <>
             <Button
               variant="success"
+              className="page-enter"
               disabled={auth.busy}
               onClick={() => void complete(true)}
             >
@@ -140,6 +171,7 @@ export function LoginPage({
             </Button>
             <Button
               variant="destructive"
+              className="page-enter"
               disabled={auth.busy}
               onClick={() => void complete(false)}
             >
