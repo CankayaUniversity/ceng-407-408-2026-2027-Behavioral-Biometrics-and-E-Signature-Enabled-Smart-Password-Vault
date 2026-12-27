@@ -13,6 +13,7 @@ const { randomBytes } = require("node:crypto");
 const { InputMonitorBridge, verificationStartDue } = require("./input-monitor.cjs");
 const { createTray } = require("./tray.cjs");
 const { SessionWatch, RESTRICTED } = require("./session-watch.cjs");
+const { ScreenReturn } = require("./screen-return.cjs");
 const { SimulatedBox } = require("./box.cjs");
 const { publishSnapshot, createPublisher } = require("./publish.cjs");
 const { AttentionTracker, settingsFromEnvironment, stepUpGraceMs } = require("./attention.cjs");
@@ -161,7 +162,11 @@ function createWindow() {
     ...settingsFromEnvironment(),
     onAway: () => { if (vault.child || vault.busy) void vault.retire(); },
   });
-  const verificationNeeded = () => monitorEnabled && attention.active(performance.now());
+  // Coming back from a locked screen or sleep also needs a fingerprint, with or
+  // without monitoring (see screen-return.cjs).
+  const screenReturn = new ScreenReturn();
+  const verificationNeeded = () => screenReturn.due ||
+    (monitorEnabled && attention.active(performance.now()));
   // The browser extension asks for this to end the sessions it filled when the
   // desktop session stops being trusted (restricted, revoked, expired, signed out).
   const epoch = randomBytes(8).toString("hex");
@@ -187,6 +192,8 @@ function createWindow() {
     stepUpInFlight = true;
     stepUpAt = performance.now();
     void live.call("auth-step_up").then(result => {
+      // Asked and answered: a quick fingerprint must not be followed by a second request.
+      if (result?.authenticated === false) screenReturn.update({ trusted: false });
       if (result?.authenticated === false && RESTRICTED.has(result.state)) {
         live.onSessionLost();
         showMainWindow();
@@ -223,6 +230,7 @@ function createWindow() {
       now: performance.now(),
     });
     if (ownerBack) attention.confirm(); // a fresh fingerprint is evidence
+    if (screenReturn.update({ trusted: live.authenticated === true })) requestStepUp();
     // Say why access stopped, even when the person is working in another app.
     const restricted = RESTRICTED.has(live.state);
     if (restricted && !wasRestricted) showMainWindow();
@@ -237,10 +245,14 @@ function createWindow() {
     checkVaultPolicy();
     lastActivity = performance.now();
   });
-  const lockScreen = () => { screenLocked = true; checkVaultPolicy(); };
-  const unlockScreen = () => { screenLocked = false; checkVaultPolicy(); };
-  const suspend = () => { suspended = true; checkVaultPolicy(); };
-  const resume = () => { suspended = false; checkVaultPolicy(); };
+  const personBack = reason => {
+    screenReturn.back(reason, { trusted: live.authenticated === true });
+    if (screenReturn.due) requestStepUp();
+  };
+  const lockScreen = () => { screenLocked = true; screenReturn.away("lock"); checkVaultPolicy(); };
+  const unlockScreen = () => { screenLocked = false; checkVaultPolicy(); personBack("lock"); };
+  const suspend = () => { suspended = true; screenReturn.away("sleep"); checkVaultPolicy(); };
+  const resume = () => { suspended = false; checkVaultPolicy(); personBack("sleep"); };
   powerMonitor.on("lock-screen", lockScreen);
   powerMonitor.on("unlock-screen", unlockScreen);
   powerMonitor.on("suspend", suspend);

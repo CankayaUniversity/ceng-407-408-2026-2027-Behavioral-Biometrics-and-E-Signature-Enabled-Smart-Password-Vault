@@ -329,7 +329,7 @@ the master password.
 Five minutes without keyboard or mouse input anywhere on the computer locks the
 vault. While input monitoring is on, the shorter gap that starts attention mode
 (two minutes by default) locks it already. Screen lock, suspend, sign-out, unplugging the simulated box and worker
-loss also retire the active vault worker. Closing the window does not. Local lock invalidates pending replies immediately.
+loss also retire the active vault worker. After a screen lock or sleep the session needs a fresh fingerprint as well. Closing the window does not. Local lock invalidates pending replies immediately.
 The worker drops its active key reference and the renderer clears displayed
 credentials and pending forms. A write already committed to disk may survive
 a late restriction.
