@@ -72,6 +72,21 @@ model, but cannot get a password out of the vault without a fingerprint. Sites
 that were already open stay open until the grace period ends or the session is
 restricted.
 
+## Coming back from a locked screen or sleep
+
+The vault locks as soon as the screen locks or the computer sleeps. The session
+stays open meanwhile. When the screen is unlocked, the desktop asks the backend
+for the same step-up as above, with or without monitoring: the Heisenberg window
+comes forward, autofill releases nothing and the person has the grace period of
+30 seconds to scan a fingerprint. In time, the filled sites stay signed in.
+Otherwise the extension signs them out. The session itself stays restricted until
+a fingerprint is given or it expires.
+
+The operating system password alone is not accepted as proof, because someone
+else may know it. If the backend cannot be reached after waking up, the session
+ends and the sites are signed out. The vault needs the master password in every
+case.
+
 ## Ending browser sessions when the session is lost
 
 The browser extension remembers which sites it filled a credential on (origin
@@ -130,8 +145,9 @@ misleading for the Input Monitoring case and can be ignored.
 ## Checks
 
 - `python -m pytest tests/unit/test_input_monitor.py`
-- In `apps/desktop/ui/app-ui-kit`: `npm run test:input-monitor` and
-  `npm run test:background` (needs `npm run build` of the web app).
+- In `apps/desktop/ui/app-ui-kit`: `npm run test:input-monitor`,
+  `npm run test:background` and `npm run test:screen-lock:desktop` (the last two
+  need `npm run build` of the web app, the last one also a free backend port).
 - By hand: see `apps/browser-extension/TESTING.md`, section 4c.
 
 ### Unplugging the box (simulator)
