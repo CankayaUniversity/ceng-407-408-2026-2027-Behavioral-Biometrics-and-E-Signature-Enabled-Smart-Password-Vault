@@ -20,6 +20,10 @@ const pages = {
   "/frame": `<iframe id="f" src="/"></iframe>`,
   "/script-focus": `<form method="post"><input id="u" autocomplete="username"><input id="p" type="password"></form>
     <script>document.getElementById("u").focus(); document.getElementById("u").click(); document.getElementById("u").dispatchEvent(new MouseEvent("click", {bubbles: true}))</script>`,
+  // Like a page that keeps its own state: every input event writes that state back to all fields.
+  "/controlled": `<form method="post"><label>Username <input name="u" autocomplete="username"></label><label>Password <input type="password" name="p"></label></form>
+    <script>const state = { u: "", p: "" }; const form = document.forms[0]
+    form.addEventListener("input", event => { state[event.target.name] = event.target.value; for (const name of ["u", "p"]) form.elements[name].value = state[name] })</script>`,
   "/navigate-away": `<form method="post"><input id="u" autocomplete="username"><input id="p" type="password"></form>`,
 }
 

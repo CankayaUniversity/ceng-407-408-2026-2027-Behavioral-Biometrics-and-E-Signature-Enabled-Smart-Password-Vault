@@ -28,9 +28,9 @@ export function useLoginForm(origin, credential = null) {
 
   const [username, password] = forms[0]
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set
-  set.call(username, credential.username)
-  set.call(password, credential.password)
-  for (const input of [username, password]) {
+  // One field at a time, for the same reason as in content.js.
+  for (const [input, value] of [[username, credential.username], [password, credential.password]]) {
+    set.call(input, value)
     input.dispatchEvent(new Event("input", { bubbles: true }))
     input.dispatchEvent(new Event("change", { bubbles: true }))
   }

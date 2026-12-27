@@ -40,9 +40,10 @@
     const current = findLoginForm()
     if (!current || current[0] !== inputs[0] || current[1] !== inputs[1]) return false
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set
-    set.call(inputs[0], credential.username)
-    set.call(inputs[1], credential.password)
-    for (const input of inputs) {
+    // Finish one field before the next: a page that keeps its own state writes it
+    // back to every field on an event and would wipe a value it has not seen yet.
+    for (const [input, value] of [[inputs[0], credential.username], [inputs[1], credential.password]]) {
+      set.call(input, value)
       input.dispatchEvent(new Event("input", { bubbles: true }))
       input.dispatchEvent(new Event("change", { bubbles: true }))
     }
