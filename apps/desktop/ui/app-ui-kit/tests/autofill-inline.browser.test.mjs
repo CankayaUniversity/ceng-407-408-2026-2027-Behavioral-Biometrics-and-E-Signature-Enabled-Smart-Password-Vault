@@ -174,3 +174,37 @@ test("a cancelled fingerprint request fills nothing and says so", async () => {
   assert.equal(await page.getByLabel("Password").inputValue(), "")
   await page.close()
 })
+
+for (const label of ["Username", "Password"]) {
+  test(`a page that restores its own state is filled at once from the ${label} field`, async () => {
+    const { open, siteOrigin, waitForSuggestion } = fixture
+    const page = await open(siteOrigin, "/controlled")
+    await page.getByLabel(label).click()
+    await waitForSuggestion(page, "Demo account")
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
+    await waitForSuggestion(page, null)
+    assert.equal(await page.getByLabel("Username").inputValue(), "demo-user")
+    assert.equal(await page.getByLabel("Password").inputValue(), "synthetic-pass-1")
+    await page.close()
+  })
+}
+
+test("the toolbar popup also fills a page that restores its own state", async () => {
+  const { open, siteOrigin, browser, extensionId } = fixture
+  const page = await open(siteOrigin, "/controlled")
+  const runner = await browser.newPage()
+  await runner.goto(`chrome-extension://${extensionId}/popup.html`)
+  await page.bringToFront()
+  const result = await runner.evaluate(async () => {
+    const { browserAutofill } = await import("./popup.js")
+    const popup = browserAutofill(chrome)
+    const selection = await popup.list()
+    return popup.fill(selection, selection.entries[0].record_id)
+  })
+  assert.equal(result.ok, true, result.code)
+  assert.equal(await page.getByLabel("Username").inputValue(), "demo-user")
+  assert.equal(await page.getByLabel("Password").inputValue(), "synthetic-pass-1")
+  await runner.close()
+  await page.close()
+})
